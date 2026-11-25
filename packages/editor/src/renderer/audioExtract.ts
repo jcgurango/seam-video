@@ -112,7 +112,7 @@ export async function extractAudioWav(
   return encodeWavMono16(samples, sampleRate);
 }
 
-async function openInput(sourceUrl: string): Promise<Input> {
+export async function openInput(sourceUrl: string): Promise<Input> {
   try {
     return new Input({ source: new UrlSource(sourceUrl), formats: ALL_FORMATS });
   } catch {

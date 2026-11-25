@@ -129,8 +129,20 @@ export interface BooleanFieldSpec extends FieldBase {
   readonly default?: boolean;
 }
 
+/** A fixed-length list of numbers (a colour matrix, a set of coefficients).
+ *  When `animatable`, keyframes tween component by component. A colour
+ *  stage receives it sampled (see {@link ColorStage.prepare}). No Properties
+ *  row — an extension that wants one supplies its own editor. */
+export interface VectorFieldSpec extends FieldBase {
+  readonly type: "vector";
+  /** How many numbers. */
+  readonly length: number;
+  readonly default?: readonly number[];
+}
+
 export type FieldSpec =
   | NumberFieldSpec
+  | VectorFieldSpec
   | BooleanFieldSpec
   | StringFieldSpec
   | EnumFieldSpec
@@ -149,9 +161,15 @@ export interface ColorStage {
    *  Every identifier must be prefixed so stages can't collide. */
   readonly wgsl: string;
   readonly entry: string;
-  /** Fill `out` (`slots × 4` floats) from a node's sampled field values.
-   *  A missing key means that field's default. Called per draw, per frame. */
-  prepare(values: Readonly<Record<string, number>>, out: Float32Array): void;
+  /** Fill `out` (`slots × 4` floats) from a node's sampled field values:
+   *  `values` holds the numeric fields, `vectors` the `vector` fields (each
+   *  sampled to its numbers). A missing key means that field's default.
+   *  Called per draw, per frame. */
+  prepare(
+    values: Readonly<Record<string, number>>,
+    out: Float32Array,
+    vectors: Readonly<Record<string, readonly number[]>>,
+  ): void;
 }
 
 // ── Node types ──────────────────────────────────────────────────────

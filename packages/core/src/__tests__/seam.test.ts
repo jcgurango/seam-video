@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { createSeam } from "../seam.js";
 import { canvasNode } from "../canvas-node.js";
+import { sampleVector } from "../animation/keyframes.js";
 import type { ColorStage, SeamExtension } from "../registry.js";
 import type { Composition } from "../types.js";
 import { resolveSpatial } from "../layout/resolve-spatial.js";
@@ -577,5 +578,31 @@ describe("project extensions — the root's list", () => {
     expect(seam.validate({ type: "composition", extensions: ["./ext/chart", "./a.ts"], children: [] }).success).toBe(true);
     expect(seam.validate({ type: "composition", extensions: "./ext/chart", children: [] }).success).toBe(false);
     expect(seam.validate({ type: "composition", extensions: [""], children: [] }).success).toBe(false);
+  });
+});
+
+describe("vector fields", () => {
+  const IDENTITY = [1, 0, 0, 0, 1, 0];
+  const ext: SeamExtension = {
+    name: "matrix",
+    fields: [{ key: "mix", nodes: "visual", type: "vector", length: 6, default: IDENTITY, animatable: true }],
+  };
+  const seam = createSeam([ext]);
+  const doc = (mix: unknown) => ({ type: "composition", children: [{ type: "rect", duration: 2, mix }] });
+
+  it("validates a list of exactly `length` numbers, plain or keyframed", () => {
+    expect(seam.validate(doc(IDENTITY)).success).toBe(true);
+    expect(seam.validate(doc([[0, IDENTITY], [2, [2, 0, 0, 0, 2, 0], "ease-in"]])).success).toBe(true);
+    expect(seam.validate(doc([1, 0, 0])).success).toBe(false);
+    expect(seam.validate(doc([1, 0, 0, 0, 1, "x"])).success).toBe(false);
+    expect(seam.validate(doc([[0, [1, 2, 3]]])).success).toBe(false);
+  });
+
+  it("rides in `ext` and samples component by component", () => {
+    const keyframes = [[0, IDENTITY], [2, [3, 0, 0, 0, 1, 4]]];
+    const node = seam.resolveComposition(doc(keyframes) as unknown as Composition).children[0] as { ext?: { mix?: unknown } };
+    expect(node.ext?.mix).toEqual(keyframes);
+    expect(sampleVector(keyframes as never, 1, 2)).toEqual([2, 0, 0, 0, 1, 2]);
+    expect(sampleVector(IDENTITY, 1, 2)).toBe(IDENTITY);
   });
 });

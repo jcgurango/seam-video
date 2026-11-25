@@ -14,6 +14,7 @@ export {
   sampleDistort,
   isIdentityDistort,
   sampleNumber,
+  sampleVector,
   sampleColor,
   samplePadding,
   sampleLength,

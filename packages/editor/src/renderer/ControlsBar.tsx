@@ -88,7 +88,11 @@ const BAR_STYLE: React.CSSProperties = {
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
+  // A narrow window (or a long row of extension buttons) wraps onto more
+  // lines instead of pushing buttons off the edge.
+  flexWrap: "wrap",
   gap: 4,
+  rowGap: 6,
   padding: "8px 16px",
   background: "#2a2a2a",
   borderTop: "1px solid #333",
@@ -210,7 +214,7 @@ export default function ControlsBar({
       );
     }
     if (next !== doc) onDocumentChange(next);
-  }, [doc, timeline, currentTime, selection, onDocumentChange]);
+  }, [doc, timeline, currentTime, selection, onDocumentChange, seam]);
 
   // S key shortcut (disabled while an extension view is open and while typing in any
   // editable surface — otherwise typing "s" into the JSON / Script
@@ -287,7 +291,7 @@ export default function ControlsBar({
       // Keep the roles selected so the anchor lines show immediately.
       onPathSelectionChange([result.primaryKey, ...result.secondaryKeys]);
     }
-  }, [doc, timeline, currentTime, selection, onDocumentChange, onPathSelectionChange]);
+  }, [doc, timeline, currentTime, selection, onDocumentChange, onPathSelectionChange, seam]);
 
   // ── Bracket ────────────────────────────────────────────────────
   // Selection shape mirrors attach (primary + secondaries, any level,
@@ -315,7 +319,7 @@ export default function ControlsBar({
       );
       if (next) onDocumentChange(next);
     },
-    [doc, timeline, currentTime, selection, onDocumentChange]
+    [doc, timeline, currentTime, selection, onDocumentChange, seam]
   );
 
   // ── Compose ────────────────────────────────────────────────────

@@ -159,7 +159,7 @@ export default function TransformGizmo({
     } catch {
       return null;
     }
-  }, [document]);
+  }, [document, seam]);
 
   const path = useMemo(() => parsePath(selectedKey), [selectedKey]);
   const node = getNodeAtPath(document, path) as Child | null | undefined;

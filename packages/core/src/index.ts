@@ -10,6 +10,7 @@ export type {
   EditorCommandContext,
   EditorTools,
   EditorServices,
+  VideoFramePixels,
   EditorView,
   EditorViewProps,
   EditorPlayer,

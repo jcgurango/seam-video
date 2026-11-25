@@ -82,7 +82,7 @@ gained, and its status.
 
 | Project | Use case | Contract gained | Status |
 |---|---|---|---|
-| — | — | — | — |
+| Dive2026 (`/Users/jc/Documents/Dive2026`) — `ext/dive-color` | Underwater colour correction: a per-node colour matrix, and a toolbar button that computes it for the selected clips from their frames (a port of dive-color-corrector, GPL-3.0 — keep it in the project) | `vector` field kind (fixed-length numbers, keyframeable, handed to colour stages as `prepare`'s third argument); `EditorServices.videoFrames(source, times, size)`; the toolbar wraps | built, awaiting JC's test |
 
 ### 1. Adjustments — scope
 
@@ -339,7 +339,15 @@ Known gaps, deliberately left for a use case to force:
 - The standalone preview app does not surface draw errors on screen (console
   only).
 
-**Next:** JC brings the first use-case project (Phase C). Add to the
+**First use-case project built (uncommitted): Dive2026's `ext/dive-color`**
+— see the Phase C table and "Vector fields and video frames". The analysis
+port was checked number for number against the Python original on eight
+frames (hue-shift path included); the button was run in the Electron
+editor; a keyframed matrix was rendered through the CLI. The original tool
+reads HLG footage without tone mapping, Seam analyses the converted frames,
+so results on iPhone HDR clips will not match the tool's own output file.
+
+**Next:** JC tests it on the project, then brings the next use case. Add to the
 contract only what that use case needs, and record it in the Phase C table.
 
 Loose ends from earlier phases: fonts as a host service (my idea, noted by
@@ -840,6 +848,30 @@ A document's root may list extensions that live in the project's folder:
   `npm install` for an unresolved import); in the editor the previous
   instance keeps running. A rasterizer that throws is caught per node
   (`guardRaster` in the preview; a named error in the renderer).
+
+### Vector fields and video frames (Dive2026 / dive-color)
+
+- **`FieldSpec` kind `vector`**: `{ type: "vector", length, default?,
+  animatable? }` — exactly `length` finite numbers; keyframes tween
+  component by component (`sampleVector`). It rides in `ext` like any
+  contributed field, and a container authoring one takes the layer path
+  (it is a colour-stage field). No generated Properties row.
+- **`ColorStage.prepare(values, out, vectors)`**: the third argument holds
+  the node's `vector` fields, sampled. (`values` still holds the numeric
+  ones; the render list's `FieldValues` carries both.)
+- **`EditorServices.videoFrames(source, times, size)`** → one
+  `{ width, height, data (RGBA), time } | null` per requested SOURCE time,
+  scaled to `size`. Decoded through the same mediabunny CanvasSink path the
+  preview draws with (`editor/src/renderer/videoFrames.ts`), so the pixels
+  are the ones a colour stage is handed — HDR footage arrives converted, as
+  on screen.
+- The edit toolbar wraps onto more rows when it does not fit (extension
+  buttons had pushed it past a narrow window).
+
+Stage order is still registration order, and project extensions register
+after the bundled set — so a project's colour stage runs AFTER Adjustments.
+For dive-color that means the correction is applied to already-adjusted
+pixels; reordering stages is a contract question for when it matters.
 
 ### Dependencies, leaf nodes and the New panel (Text, item 4)
 

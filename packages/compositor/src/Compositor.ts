@@ -498,7 +498,13 @@ export class Compositor<F = unknown> {
   private writeStages(f32: Float32Array, fields: FieldValues): void {
     for (const st of this.ext.colorStages) {
       const at = EXT_BASE + st.offset * 4;
-      st.prepare(fields, f32.subarray(at, at + st.slots * 4));
+      // One bag: numeric and vector fields have distinct keys, and a stage
+      // reads each of its own fields as the kind it declared.
+      st.prepare(
+        fields as Readonly<Record<string, number>>,
+        f32.subarray(at, at + st.slots * 4),
+        fields as Readonly<Record<string, readonly number[]>>,
+      );
     }
   }
 

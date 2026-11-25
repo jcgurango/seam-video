@@ -232,7 +232,7 @@ export default function Timeline({
       // still valid for drawImage.
       emitFrame(mount.canvas);
     },
-    [renderer, coordinator, emitFrame],
+    [renderer, coordinator, emitFrame, seam],
   );
 
   gpuRenderRef.current = gpuRender;

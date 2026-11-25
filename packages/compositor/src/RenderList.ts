@@ -57,6 +57,7 @@ import {
   computeNaturalSize,
   sampleContentDim,
   sampleNumber,
+  sampleVector,
   sampleColor,
   sampleLength,
   sampleDistort,
@@ -84,7 +85,7 @@ function sampleOpacity(
 /** A node's extension-contributed field values sampled at one instant, keyed
  *  by field key. Only authored fields appear; the colour stage that consumes
  *  them supplies defaults for the rest. */
-export type FieldValues = Readonly<Record<string, number>>;
+export type FieldValues = Readonly<Record<string, number | readonly number[]>>;
 
 /** Shared "no contributed fields" value (background fills, layered basemaps). */
 export const NO_FIELDS: FieldValues = Object.freeze({});
@@ -99,6 +100,8 @@ interface Env {
   seam: RenderListExtensions;
   /** Numeric contributed fields by key → custom sampler (or null = linear). */
   numeric: Map<string, ((value: unknown, t: number, duration: number) => number) | null>;
+  /** `vector` contributed fields (sampled component by component). */
+  vector: Set<string>;
 }
 
 const envCache = new WeakMap<RenderListExtensions, Env>();
@@ -106,10 +109,12 @@ function envFor(seam: RenderListExtensions): Env {
   let env = envCache.get(seam);
   if (!env) {
     const numeric: Env["numeric"] = new Map();
+    const vector = new Set<string>();
     for (const f of seam.fields) {
       if (f.type === "number") numeric.set(f.key, f.sample ?? null);
+      else if (f.type === "vector") vector.add(f.key);
     }
-    env = { seam, numeric };
+    env = { seam, numeric, vector };
     envCache.set(seam, env);
   }
   return env;
@@ -125,8 +130,12 @@ function sampleFields(
   duration: number,
 ): FieldValues {
   if (!ext) return NO_FIELDS;
-  let out: Record<string, number> | undefined;
+  let out: Record<string, number | readonly number[]> | undefined;
   for (const key in ext) {
+    if (env.vector.has(key)) {
+      (out ??= {})[key] = sampleVector(ext[key] as Keyframed<readonly number[]>, t, duration);
+      continue;
+    }
     const sampler = env.numeric.get(key);
     if (sampler === undefined) continue;
     (out ??= {})[key] = sampler
@@ -141,7 +150,7 @@ function sampleFields(
  *  in `ext` too and must not, by themselves, change how the node is drawn. */
 function hasStageFields(env: Env, ext: ExtFields | undefined): boolean {
   if (!ext) return false;
-  for (const key in ext) if (env.numeric.has(key)) return true;
+  for (const key in ext) if (env.numeric.has(key) || env.vector.has(key)) return true;
   return false;
 }
 

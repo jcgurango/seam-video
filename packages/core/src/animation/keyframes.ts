@@ -89,6 +89,22 @@ export function sampleKeyframes<T, R>(
   return sampleFrames(buildFrames(value, duration, project), t, interpolate);
 }
 
+/** Sample a fixed-length list of numbers (a `vector` field): a plain list is
+ *  returned as is; keyframes tween component by component. */
+export function sampleVector(
+  value: Keyframed<readonly number[]>,
+  t: number,
+  duration: number,
+): readonly number[] {
+  return sampleKeyframes<readonly number[], readonly number[]>(
+    value,
+    t,
+    duration,
+    (v) => v,
+    (a, b, f) => a.map((x, i) => x + ((b[i] ?? x) - x) * f),
+  );
+}
+
 // Volume: a linear gain multiplier or a decibel string ("25dB", "-25.5dB").
 // dB is converted to linear gain (10^(dB/20)) before interpolation, so a
 // keyframe set may freely mix linear and dB values and the tween stays linear

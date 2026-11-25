@@ -213,6 +213,9 @@ function fieldSchema(spec: FieldSpec): z.ZodTypeAny {
     case "boolean":
       value = z.boolean();
       break;
+    case "vector":
+      value = z.array(z.number().finite()).length(spec.length);
+      break;
     case "length":
       value = LengthSchema;
       break;

@@ -515,6 +515,9 @@ function propFromField(f: FieldSpec): PropDef | null {
         ...(f.percentDefault != null ? { percentDefault: f.percentDefault } : {}),
       };
     case "custom":
+    case "vector":
+      // Structured values get no generated row (an extension may bring its
+      // own Properties section).
       return null;
   }
 }

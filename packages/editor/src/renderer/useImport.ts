@@ -223,6 +223,6 @@ export function useImport(
       merged.splice(insertAt, 0, ...newChildren);
       onDocumentChange({ ...doc, children: merged });
     },
-    [doc, filePath, currentTime, onDocumentChange, platform]
+    [doc, filePath, currentTime, onDocumentChange, platform, seam]
   );
 }

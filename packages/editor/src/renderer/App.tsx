@@ -40,6 +40,7 @@ import TranscribeProgressOverlay from "./TranscribeProgressOverlay.js";
 import ExportProgressOverlay from "./ExportProgressOverlay.js";
 import { compileDocument } from "./compile.js";
 import ExtensionViewHost from "./ExtensionViewHost.js";
+import { grabVideoFrames } from "./videoFrames.js";
 import {
   entriesOf,
   isTrusted,
@@ -619,7 +620,7 @@ function AppBody({
       setSelection([]);
       return null;
     },
-    [commitDocument]
+    [commitDocument, seam]
   );
 
   const handleJsonNodeSave = useCallback(
@@ -657,7 +658,7 @@ function AppBody({
       setSelection([]);
       return null;
     },
-    [commitDocument]
+    [commitDocument, seam]
   );
 
   const onSelectionChange = useCallback((next: string[]) => {
@@ -732,7 +733,7 @@ function AppBody({
       // doesn't litter the Back history.
       pushRoute({ kind: "project", name: basename(fp) }, /* replace */ true);
     },
-    [history, updateTitle, platform, pushRoute]
+    [history, updateTitle, platform, pushRoute, seam]
   );
 
   const handleSave = useEvent(async () => {
@@ -1084,6 +1085,9 @@ function AppBody({
       notify: (messages) => setTranscribeNotice(messages),
       tools: editorTools,
       services: {
+        // Frames come through the platform's source resolution, like playback.
+        videoFrames: (source, times, size) =>
+          grabVideoFrames(platform.resolveSource(source, basePath), times, size),
         transcribe: async (): Promise<Transcript[]> => {
           if (rootSelectedIndices.length === 0) return [];
           setTranscribeNotice([]);
@@ -1116,6 +1120,8 @@ function AppBody({
       rootSelectedIndices,
       selectedCompositionCount,
       transcriber,
+      platform,
+      basePath,
     ],
   );
 

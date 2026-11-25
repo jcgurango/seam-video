@@ -311,7 +311,7 @@ export default function MediaBrowser({
 
   const usedSources = useMemo(
     () => new Set(currentDoc ? collectClipSources(seam, currentDoc) : []),
-    [currentDoc],
+    [currentDoc, seam],
   );
 
   // Seam Cloud assets (if connected) shown side-by-side with local media.

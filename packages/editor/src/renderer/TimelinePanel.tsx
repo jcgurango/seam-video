@@ -255,7 +255,7 @@ function useTimelineSurfaceState(
 
   const rootGroup = useMemo(
     () => layoutTree(seam, timeline.children, authored, expanded, rootBin),
-    [timeline, authored, expanded, rootBin],
+    [timeline, authored, expanded, rootBin, seam],
   );
   const rowCount = rootGroup.rowCount;
   const contentHeight =
@@ -1945,7 +1945,7 @@ export default function TimelinePanel({
       onDocumentChange(moved.doc);
       onSelectionChange(moved.paths.map(pathKey));
     },
-    [doc, onDocumentChange, onSelectionChange],
+    [doc, onDocumentChange, onSelectionChange, seam],
   );
 
   // Import dropped files onto a drop target.
@@ -1959,7 +1959,7 @@ export default function TimelinePanel({
         insertNodes(doc, target.region.path, target.index, items, insertOptionsFor(target)),
       );
     },
-    [doc, onDocumentChange, filePath, platform],
+    [doc, onDocumentChange, filePath, platform, seam],
   );
 
   // Media-browser drag: insert prebuilt nodes (already-stored sources) onto a
@@ -2016,7 +2016,7 @@ export default function TimelinePanel({
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [selection, doc, timeline, currentTime, seek, onDocumentChange, onSelectionChange]);
+  }, [selection, doc, timeline, currentTime, seek, onDocumentChange, onSelectionChange, seam]);
 
   // Only forward drag / drop callbacks when editable; a read-only preview
   // should no-op on drop.

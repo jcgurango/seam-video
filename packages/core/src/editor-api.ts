@@ -64,8 +64,31 @@ export interface EditorTools {
   ): { ok: true; doc: SeamFile; pieces: string[] } | { ok: false; error: string };
 }
 
+/** One decoded video frame, as RGBA bytes (row-major, 4 per pixel) — what
+ *  the preview would show for that moment of the source (HDR footage is
+ *  already converted, as on screen). */
+export interface VideoFramePixels {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+  /** The source time asked for, seconds. */
+  time: number;
+}
+
 /** What the editor lends an extension. */
 export interface EditorServices {
+  /**
+   * Decode frames of a video `source` (as written on a clip) at the given
+   * SOURCE times (seconds), each scaled to `size.width` × `size.height`
+   * (stretched, not cropped — for statistics, not for display). One entry
+   * per time, in order; null where there is no frame (past the end, or the
+   * source cannot be read). The document is not touched.
+   */
+  videoFrames(
+    source: string,
+    times: readonly number[],
+    size: { width: number; height: number },
+  ): Promise<Array<VideoFramePixels | null>>;
   /** Transcribe the selected root-level clip / audio / composition nodes
    *  through the editor's generator-server (or Seam Cloud) connection. The
    *  editor shows its own progress and errors; the document is not touched —

@@ -32,7 +32,7 @@ function context(document: SeamFile, selection: string[], transcripts: Transcrip
     },
     notify: (m) => state.notices.push(...m),
     tools,
-    services: { transcribe: async () => transcripts },
+    services: { transcribe: async () => transcripts, videoFrames: async (_s, times) => times.map(() => null) },
   };
   return { ctx, state };
 }
