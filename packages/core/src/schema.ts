@@ -537,6 +537,11 @@ export function buildSeamFileSchema(registry: Registry): z.ZodType<any> {
        *  bin / script resolution. The field is stripped from the
        *  compiled output. */
       macros: z.record(z.unknown()).optional(),
+      /** PROJECT EXTENSIONS — read on the root composition only. Paths,
+       *  relative to the `.seam`, of extensions that live in the project's
+       *  own folder (a module, or a folder that is a package). Hosts load
+       *  them BEFORE validating, so the document may use what they add. */
+      extensions: z.array(z.string().min(1)).optional(),
       in: z.number().nonnegative().optional(),
       out: z.number().positive().optional(),
       /** Playback rate of the inner window; mirrors clip `speed`. */

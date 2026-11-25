@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createSeam } from "../seam.js";
+import { canvasNode } from "../canvas-node.js";
 import type { ColorStage, SeamExtension } from "../registry.js";
 import type { Composition } from "../types.js";
 import { resolveSpatial } from "../layout/resolve-spatial.js";
@@ -520,5 +521,61 @@ describe("overlays", () => {
     expect(() => createSeam([a, { name: "c", overlays: [{ key: "subs", active: () => true }] }])).toThrow(
       /already contributed by "a"/,
     );
+  });
+});
+
+describe("canvasNode", () => {
+  const doc = (child: Record<string, unknown>) => ({ type: "composition", children: [child] });
+  const calls: Array<{ t: number; duration: number; progress: number; width: number; height: number }> = [];
+  const dot = canvasNode({
+    type: "dot",
+    fields: [{ key: "color", type: "color" }],
+    draw(_ctx, frame) {
+      calls.push({ t: frame.t, duration: frame.duration, progress: frame.progress, width: frame.width, height: frame.height });
+    },
+  });
+  const fakeCanvas = (width: number, height: number) => ({
+    width,
+    height,
+    getContext: () => ({ save() {}, restore() {}, clearRect() {} }),
+  });
+
+  it("is a self-drawing leaf node type that validates like any other", () => {
+    expect(dot.draws).toBe(true);
+    expect(dot.children).toBeUndefined();
+    const seam = createSeam([{ name: "dots", nodes: [dot] }]);
+    expect(seam.validate(doc({ type: "dot", duration: 2, color: "red", size: "50%" })).success).toBe(true);
+    expect(seam.validate(doc({ type: "dot", duration: 2, colour: "red" })).success).toBe(false);
+  });
+
+  it("keeps one canvas per node, resizes it, and hands draw the frame", () => {
+    let created = 0;
+    const raster = dot.rasterizer!({
+      createCanvas: (w, h) => (created++, fakeCanvas(w, h)),
+      openSource: async () => null,
+      requestRepaint: () => {},
+    });
+    const node = { type: "dot", timelineStart: 3, timelineEnd: 7 };
+    const a = raster.draw(node, 1, 200, 100)!;
+    const b = raster.draw(node, 2, 400, 100)!;
+    expect(a).toBe(b);
+    expect(created).toBe(1);
+    expect([b.width, b.height]).toEqual([400, 100]);
+    expect(calls).toEqual([
+      { t: 1, duration: 4, progress: 0.25, width: 200, height: 100 },
+      { t: 2, duration: 4, progress: 0.5, width: 400, height: 100 },
+    ]);
+    // A node cut by a window still reports its full length.
+    raster.draw({ type: "dot", timelineStart: 0, timelineEnd: 1, window: { offset: 2, duration: 8 } }, 2.5, 10, 10);
+    expect(calls.at(-1)).toMatchObject({ duration: 8 });
+  });
+});
+
+describe("project extensions — the root's list", () => {
+  it("is a list of paths on a composition", () => {
+    const seam = createSeam();
+    expect(seam.validate({ type: "composition", extensions: ["./ext/chart", "./a.ts"], children: [] }).success).toBe(true);
+    expect(seam.validate({ type: "composition", extensions: "./ext/chart", children: [] }).success).toBe(false);
+    expect(seam.validate({ type: "composition", extensions: [""], children: [] }).success).toBe(false);
   });
 });

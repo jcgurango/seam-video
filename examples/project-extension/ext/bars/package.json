@@ -1,0 +1,9 @@
+{
+  "name": "seam-project-bars",
+  "private": true,
+  "type": "module",
+  "description": "A project extension that is a package of its own: several files, and (if it needed any) its own dependencies in its own node_modules.",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

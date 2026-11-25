@@ -152,8 +152,20 @@ export class NodeRasterizers {
       );
     }
     const view = node as unknown as ExtensionNodeView;
-    await rasterizer.ensure?.(view, drawTime, width, height);
-    return this.read(rasterizer.draw(view, drawTime, width, height));
+    try {
+      await rasterizer.ensure?.(view, drawTime, width, height);
+      return this.read(rasterizer.draw(view, drawTime, width, height));
+    } catch (err) {
+      // Extension code (possibly the project's own): say which node type and
+      // when, so the failure points at the code that threw.
+      const owner = this.extensions.nodeTypes.get(node.type)?.extension;
+      throw new Error(
+        `Drawing a "${node.type}" node${owner ? ` (extension "${owner}")` : ""} at ${drawTime.toFixed(3)}s failed: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+        { cause: err },
+      );
+    }
   }
 
   /** The inner canvas of a node whose type measures it (`measured` — a text

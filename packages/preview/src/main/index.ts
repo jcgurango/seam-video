@@ -2,42 +2,103 @@ import { app, BrowserWindow, ipcMain, protocol } from "electron";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { watch } from "chokidar";
+import * as core from "@seam/core";
 import {
+  createSeam,
   DEFAULT_CANVAS_HEIGHT,
   DEFAULT_CANVAS_WIDTH,
   resolveSpatial,
+  type ResolvedTimeline,
+  type Seam,
 } from "@seam/core";
-import { seam } from "../seam.js";
+import {
+  bundleProjectExtensions,
+  evaluateExtension,
+  hostModuleNames,
+  projectExtensionEntries,
+  provideHostModules,
+  type BundledExtension,
+} from "@seam/extension-loader/node";
+import { seam as bundledSeam } from "../seam.js";
 
-const { parseSeamFile, compileSeamFile, resolveComposition } = seam;
+// ── Project extensions ──────────────────────────────────────────────
+// A project may list extensions of its own (`"extensions": ["./ext/chart"]`).
+// This process bundles them (esbuild), evaluates them here to validate and
+// resolve the document, and sends the same code to the window, which
+// evaluates it again to draw. Their files are watched like the `.seam`.
+// (Launching the preview on a project is the decision to run its code.)
+
+const HOST_MODULES = { "@seam/core": core as unknown as Record<string, unknown> };
+provideHostModules(HOST_MODULES);
+
+interface Loaded {
+  seam: Seam;
+  /** The project extensions' code, for the window. */
+  extensions: Array<Pick<BundledExtension, "entry" | "code">>;
+  /** Files to watch. */
+  inputs: string[];
+}
+
+/** The instance for the file as it is on disk right now. */
+async function loadInstance(filePath: string, json: string): Promise<Loaded> {
+  let entries: string[] = [];
+  try {
+    entries = projectExtensionEntries(JSON.parse(json));
+  } catch (err) {
+    if (!(err instanceof SyntaxError)) throw err; // invalid JSON: validation reports it
+  }
+  if (entries.length === 0) return { seam: bundledSeam, extensions: [], inputs: [] };
+  const bundles = await bundleProjectExtensions(filePath, entries, hostModuleNames(HOST_MODULES));
+  const project = [];
+  for (const bundle of bundles) project.push(await evaluateExtension(bundle));
+  return {
+    seam: createSeam([...bundledSeam.extensions, ...project]),
+    extensions: bundles.map(({ entry, code }) => ({ entry, code })),
+    inputs: bundles.flatMap((b) => b.inputs),
+  };
+}
+
+type Update =
+  | { timeline: ResolvedTimeline; basePath: string; extensions: Loaded["extensions"] }
+  | { errors: string[] };
+
+/** Read, load extensions, validate, compile and resolve the file. `onInputs`
+ *  hears which extension files to watch. */
+async function readTimeline(filePath: string, onInputs?: (files: string[]) => void): Promise<Update> {
+  try {
+    const json = readFileSync(filePath, "utf-8");
+    const loaded = await loadInstance(filePath, json);
+    onInputs?.(loaded.inputs);
+    const result = loaded.seam.parseSeamFile(json);
+    if (!result.success) return { errors: result.errors };
+    const { doc: compiled } = loaded.seam.compileSeamFile(result.data);
+    const temporal = loaded.seam.resolveComposition(compiled);
+    return {
+      timeline: resolveSpatial(
+        temporal,
+        (compiled.contentWidth as number | undefined) ?? DEFAULT_CANVAS_WIDTH,
+        (compiled.contentHeight as number | undefined) ?? DEFAULT_CANVAS_HEIGHT,
+      ),
+      basePath: dirname(filePath),
+      extensions: loaded.extensions,
+    };
+  } catch (err) {
+    return { errors: [err instanceof Error ? err.message : String(err)] };
+  }
+}
 
 let mainWindow: BrowserWindow | null = null;
 let seamFilePath: string | null = null;
 
-function loadAndSend() {
-  if (!seamFilePath || !mainWindow) return;
+/** Called with the extension files to watch after every load. */
+let watchInputs: (files: string[]) => void = () => {};
 
-  try {
-    const json = readFileSync(seamFilePath, "utf-8");
-    const result = parseSeamFile(json);
-    if (result.success) {
-      const { doc: compiled } = compileSeamFile(result.data);
-      const temporal = resolveComposition(compiled);
-      const timeline = resolveSpatial(
-        temporal,
-        compiled.contentWidth ?? DEFAULT_CANVAS_WIDTH,
-        compiled.contentHeight ?? DEFAULT_CANVAS_HEIGHT,
-      );
-      mainWindow.webContents.send("timeline-update", {
-        timeline,
-        basePath: dirname(seamFilePath),
-      });
-    } else {
-      mainWindow.webContents.send("timeline-error", result.errors);
-    }
-  } catch (err) {
-    mainWindow.webContents.send("timeline-error", [String(err)]);
-  }
+async function loadAndSend() {
+  if (!seamFilePath || !mainWindow) return;
+  const update = await readTimeline(seamFilePath, (files) => watchInputs(files));
+  if (!mainWindow) return;
+  if ("errors" in update) mainWindow.webContents.send("timeline-error", update.errors);
+  else mainWindow.webContents.send("timeline-update", update);
 }
 
 function createWindow() {
@@ -64,24 +125,15 @@ function createWindow() {
 }
 
 // Validate the seam file upfront before launching the window
-function validateSeamFile(filePath: string): void {
+async function validateSeamFile(filePath: string): Promise<void> {
   if (!existsSync(filePath)) {
     console.error(`Error: file not found: ${filePath}`);
     process.exit(1);
   }
-
-  try {
-    const json = readFileSync(filePath, "utf-8");
-    const result = parseSeamFile(json);
-    if (!result.success) {
-      console.error(`Error: invalid .seam file: ${filePath}`);
-      for (const err of result.errors) {
-        console.error(`  ${err}`);
-      }
-      process.exit(1);
-    }
-  } catch (err) {
-    console.error(`Error: could not read ${filePath}: ${err}`);
+  const update = await readTimeline(filePath);
+  if ("errors" in update) {
+    console.error(`Error: invalid .seam file: ${filePath}`);
+    for (const err of update.errors) console.error(`  ${err}`);
     process.exit(1);
   }
 }
@@ -133,7 +185,7 @@ function mimeForPath(filePath: string): string {
   return MIME_BY_EXT[ext] ?? "application/octet-stream";
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   protocol.handle("file", (request) => {
     const url = new URL(request.url);
     const filePath = decodeURIComponent(url.pathname).replace(/^\/([A-Z]:)/i, "$1");
@@ -198,7 +250,7 @@ app.whenReady().then(() => {
     });
   });
   // Get seam file path from args or SEAM_FILE env var
-  const args = process.argv.slice(2);
+  const args = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const fileArg = args[0] || process.env.SEAM_FILE;
   seamFilePath = fileArg ? resolve(fileArg) : null;
 
@@ -207,37 +259,30 @@ app.whenReady().then(() => {
     process.exit(1);
   }
 
-  validateSeamFile(seamFilePath);
+  await validateSeamFile(seamFilePath);
 
   createWindow();
 
-  loadAndSend();
-
-  // Watch for changes (re-parse errors are sent to the renderer)
+  // Watch the file — and the files of its project extensions, whichever
+  // those currently are — for changes (errors are sent to the window).
   const watcher = watch(seamFilePath, { persistent: true });
+  let watched: string[] = [];
+  watchInputs = (files) => {
+    const next = [...new Set(files)];
+    watcher.unwatch(watched.filter((f) => !next.includes(f)));
+    watcher.add(next.filter((f) => !watched.includes(f)));
+    watched = next;
+  };
   watcher.on("change", () => {
-    loadAndSend();
+    void loadAndSend();
   });
 
-  ipcMain.handle("get-initial-timeline", () => {
+  void loadAndSend();
+
+  ipcMain.handle("get-initial-timeline", async () => {
     if (!seamFilePath) return null;
-    try {
-      const json = readFileSync(seamFilePath, "utf-8");
-      const result = parseSeamFile(json);
-      if (result.success) {
-        const { doc: compiled } = compileSeamFile(result.data);
-      const temporal = resolveComposition(compiled);
-        return {
-          timeline: resolveSpatial(
-        temporal,
-        compiled.contentWidth ?? DEFAULT_CANVAS_WIDTH,
-        compiled.contentHeight ?? DEFAULT_CANVAS_HEIGHT,
-      ),
-          basePath: dirname(seamFilePath),
-        };
-      }
-    } catch {}
-    return null;
+    const update = await readTimeline(seamFilePath, (files) => watchInputs(files));
+    return "errors" in update ? null : update;
   });
 });
 

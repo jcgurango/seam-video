@@ -6,9 +6,10 @@ import {
   unrollLoops,
 } from "@seam/core";
 import type { Keyframed, ResolvedChild } from "@seam/core";
-import { seam } from "../seam.js";
+import { seam, seamFor } from "../seam.js";
 
-const { parseSeamFile, compileSeamFile, resolveComposition } = seam;
+// Rebound per file by the command: a document may bring project extensions.
+let { parseSeamFile, compileSeamFile, resolveComposition } = seam;
 
 export interface FlatOptions {
   output?: string;
@@ -102,6 +103,7 @@ function collect(
 
 export async function flatCommand(file: string, options: FlatOptions) {
   const filePath = resolve(file);
+  ({ parseSeamFile, compileSeamFile, resolveComposition } = await seamFor(filePath));
 
   const json = readFileSync(filePath, "utf-8");
   const result = parseSeamFile(json);

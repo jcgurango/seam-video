@@ -1,4 +1,5 @@
-import type { SeamFile } from "@seam/core";
+import type { Seam, SeamFile } from "@seam/core";
+import type { BundledExtension } from "@seam/extension-loader";
 
 export type PlatformKind = "electron" | "web";
 export type ActionName =
@@ -29,6 +30,35 @@ export interface ExportProgress {
  */
 export interface Platform {
   kind: PlatformKind;
+
+  /** The Seam instance the open project runs on changed (a project with its
+   *  own extensions opened, or one of them was edited): use it from now on
+   *  (source walking for export, byte-range file detection). */
+  setSeam(seam: Seam): void;
+
+  /**
+   * Project extensions — desktop only (it needs the disk and a bundler).
+   * Absent on a platform that cannot load them.
+   */
+  projectExtensions?: {
+    /** Bundle the extensions at `entries` (relative to the `.seam` at
+     *  `seamPath`) and start watching their files. `names` / `editorNames`:
+     *  the modules this window provides, by export name. Rejects with a
+     *  readable message when one does not build. */
+    bundle(
+      seamPath: string,
+      entries: string[],
+      names: Record<string, string[]>,
+      editorNames: Record<string, string[]>,
+    ): Promise<BundledExtension[]>;
+    /** A watched extension file changed. Returns the unsubscribe. */
+    onChanged(cb: () => void): () => void;
+    /** Stop watching (the project closed). */
+    stopWatching(): void;
+    /** True when this run was told not to ask before loading a project's
+     *  code (`SEAM_TRUST_PROJECT_EXTENSIONS=1` — debugging / automation). */
+    trustAll(): Promise<boolean>;
+  };
 
   // ── Lifecycle ────────────────────────────────────────────────────
 

@@ -315,6 +315,14 @@ export interface BaseComposition extends ChildTimingFields, CompositionExtension
    * output.
    */
   macros?: Record<string, unknown>;
+  /**
+   * Project extensions — read on the ROOT composition only. Paths, relative
+   * to the `.seam`, of extensions that live in the project's own folder
+   * (`"./ext/title.ts"`, or a folder that is a package: `"./ext/chart"`).
+   * They use the same contract as the installation's bundled extensions and
+   * are loaded by the host before the document is validated.
+   */
+  extensions?: string[];
   /** Any valid SVG/CSS fill value. Painted across the composition's
    *  container rect under all children. */
   backgroundColor?: string;

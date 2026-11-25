@@ -28,6 +28,7 @@ import { AudioScheduler } from "./AudioScheduler.js";
 import { StaticStore } from "./StaticStore.js";
 import {
   clearRasterizers,
+  guardRaster,
   overlayRasterizerFor,
   rasterizerFor,
   subscribeRasterWake,
@@ -380,20 +381,28 @@ export class FrameCoordinator {
           if ("overlay" in node) {
             // An extension overlay at a surface (captions): `drawTime` is
             // the surface's inner time.
-            const canvas = overlayRasterizerFor(this.overlays, node.overlay)?.draw(
-              node.surface,
-              c.drawTime,
-              c.contentW,
-              c.contentH,
+            const { contentW, contentH } = c;
+            const canvas = guardRaster(`Drawing the "${node.overlay}" overlay`, () =>
+              overlayRasterizerFor(this.overlays, node.overlay)?.draw(
+                node.surface,
+                c.drawTime,
+                contentW,
+                contentH,
+              ),
             );
             if (canvas) this.nodeFrames.set(node, canvas as unknown as HTMLCanvasElement);
             else this.nodeFrames.delete(node);
           } else if ("extension" in node) {
-            const canvas = rasterizerFor(this.nodeTypes, node.type)?.draw(
-              node as unknown as ExtensionNodeView,
-              c.drawTime,
-              c.contentW,
-              c.contentH,
+            const { contentW, contentH } = c;
+            // Extension code (a project's own, possibly): a throw leaves the
+            // node undrawn and is reported, never fatal to the frame.
+            const canvas = guardRaster(`Drawing a "${node.type}" node`, () =>
+              rasterizerFor(this.nodeTypes, node.type)?.draw(
+                node as unknown as ExtensionNodeView,
+                c.drawTime,
+                contentW,
+                contentH,
+              ),
             );
             if (canvas) this.nodeFrames.set(node, canvas as unknown as HTMLCanvasElement);
             else this.nodeFrames.delete(node);
@@ -434,9 +443,8 @@ export class FrameCoordinator {
   ): { w: number; h: number } | null {
     // An extension node that measures its own inner canvas (unwrapped text).
     if ("extension" in clip) {
-      const size = rasterizerFor(this.nodeTypes, clip.type)?.measure?.(
-        clip as unknown as ExtensionNodeView,
-        t,
+      const size = guardRaster(`Measuring a "${clip.type}" node`, () =>
+        rasterizerFor(this.nodeTypes, clip.type)?.measure?.(clip as unknown as ExtensionNodeView, t),
       );
       return size ? { w: size.width, h: size.height } : null;
     }

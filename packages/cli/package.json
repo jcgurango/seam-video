@@ -53,6 +53,7 @@
     "commander": "^12.0.0",
     "d3-ease": "^3.0.1",
     "d3-interpolate": "^3.0.1",
+    "esbuild": "^0.24.0",
     "mediabunny": "^1.61.5",
     "node-av": "^6.0.0",
     "node-web-audio-api": "^1.0.0",
@@ -66,10 +67,10 @@
     "@seam/extension-adjustments": "workspace:*",
     "@seam/extension-captions": "workspace:*",
     "@seam/extension-map": "workspace:*",
+    "@seam/extension-loader": "workspace:*",
     "@seam/extension-text": "workspace:*",
     "@seam/renderer": "workspace:*",
     "@types/node": "^25.3.3",
-    "esbuild": "^0.24.0",
     "tsx": "^4.0.0",
     "typescript": "^5.5.0"
   }

@@ -1,0 +1,32 @@
+{
+  "type": "composition",
+  "contentWidth": 1080,
+  "contentHeight": 1920,
+  "extensions": ["./ext/pulse.ts", "./ext/bars"],
+  "children": [
+    { "type": "rect", "duration": 4, "fill": "#101820" },
+    {
+      "type": "bars",
+      "start": 0,
+      "duration": 4,
+      "values": [3, 7, 5, 9, 4],
+      "color": "#4a9eff",
+      "contentWidth": 800,
+      "contentHeight": 600,
+      "fitSelf": "center",
+      "translation": { "x": 0, "y": 300 }
+    },
+    {
+      "type": "pulse",
+      "start": 0.5,
+      "duration": 3,
+      "color": "#ff6b6b",
+      "rings": 3,
+      "contentWidth": 500,
+      "contentHeight": 500,
+      "fitSelf": "center",
+      "translation": { "x": 0, "y": -500 },
+      "opacity": [[0, 0], [0.5, 1]]
+    }
+  ]
+}

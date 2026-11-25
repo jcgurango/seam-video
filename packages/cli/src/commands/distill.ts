@@ -29,9 +29,10 @@ import {
   parseStart,
 } from "@seam/core";
 import type { Composition, ResolvedChild } from "@seam/core";
-import { seam } from "../seam.js";
+import { seam, seamFor } from "../seam.js";
 
-const { parseSeamFile, compileSeamFile, resolveComposition } = seam;
+// Rebound per file by the command: a document may bring project extensions.
+let { parseSeamFile, compileSeamFile, resolveComposition } = seam;
 
 export interface DistillOptions {
   output?: string;
@@ -300,6 +301,7 @@ export async function distillCommand(file: string, options: DistillOptions) {
     ? resolve(options.mediaDir)
     : join(dirname(outSeamPath), "distilled-media");
 
+  ({ parseSeamFile, compileSeamFile, resolveComposition } = await seamFor(seamPath));
   const raw = readFileSync(seamPath, "utf-8");
   const parsed = parseSeamFile(raw);
   if (!parsed.success) {

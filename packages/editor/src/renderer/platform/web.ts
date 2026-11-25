@@ -334,8 +334,12 @@ export class WebPlatform implements Platform {
 
   /** `seam`: the host's Seam instance — the platform compiles documents to
    *  find their media sources. */
-  constructor(private readonly seam: Seam) {
+  constructor(private seam: Seam) {
     this.installKeybindings();
+  }
+
+  setSeam(seam: Seam) {
+    this.seam = seam;
   }
 
   /** Connect to a Seam Cloud instance (called at boot if a base URL is set).

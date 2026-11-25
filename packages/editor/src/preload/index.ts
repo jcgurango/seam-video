@@ -34,6 +34,21 @@ contextBridge.exposeInMainWorld("seamApi", {
     ipcRenderer.invoke("show-save-dialog") as Promise<string | null>,
   setTitle: (title: string) => ipcRenderer.invoke("set-title", title),
 
+  // Project extensions (bundled by the main process)
+  bundleProjectExtensions: (
+    seamPath: string,
+    entries: string[],
+    names: Record<string, readonly string[]>,
+    editorNames: Record<string, readonly string[]>,
+  ) => ipcRenderer.invoke("bundle-project-extensions", seamPath, entries, names, editorNames),
+  unwatchProjectExtensions: () => ipcRenderer.invoke("unwatch-project-extensions"),
+  trustProjectExtensions: () => ipcRenderer.invoke("trust-project-extensions") as Promise<boolean>,
+  onProjectExtensionsChanged: (cb: () => void) => {
+    const handler = () => cb();
+    ipcRenderer.on("project-extensions-changed", handler);
+    return () => ipcRenderer.removeListener("project-extensions-changed", handler);
+  },
+
   // Utilities
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
 

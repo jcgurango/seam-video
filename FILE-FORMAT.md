@@ -545,6 +545,20 @@ With a non-stretch strategy the rate is no longer derived from `duration`, so `s
 
 One second of source shown ten times. Looping a composition replays its inner window the same way. The node's own keyframes (`opacity`, `volume`, spatial fields, …) run across the whole 10 seconds — only the content time loops.
 
+## Project extensions
+
+```json
+{
+  "type": "composition",
+  "extensions": ["./ext/title.ts", "./ext/chart"],
+  "children": [{ "type": "chart", "duration": 5, "values": [3, 7, 5] }]
+}
+```
+
+The **root** composition may list `extensions`: paths, relative to the `.seam` file, of extensions that live in the project's own folder. Each is either a single module (TypeScript or JavaScript) or a folder that is a package of its own (with its own `package.json` and `node_modules`). They are loaded before the document is validated, so the document can use the node types and fields they add — `chart` above exists only because `./ext/chart` defines it.
+
+A project extension uses the same contract as the extensions an installation bundles (text, captions, maps), and runs the project's code: the desktop editor asks before loading one for the first time. The web editor cannot load them. See `examples/project-extension/` for a working project and the authoring guide.
+
 ## Bin & Scripts
 
 Compositions can carry a reusable-content **bin** and a **script** that transforms the composition at compile time.

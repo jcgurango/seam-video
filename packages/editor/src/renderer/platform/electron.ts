@@ -7,6 +7,7 @@ import type {
   Platform,
 } from "./types.js";
 import { buildExportPlan } from "../exportHelpers.js";
+import type { BundledExtension } from "@seam/extension-loader";
 import { isAbsolute } from "../pathUtils.js";
 
 interface ElectronSeamApi {
@@ -34,6 +35,15 @@ interface ElectronSeamApi {
   onExportProgress: (
     cb: (p: ExportProgress) => void
   ) => () => void;
+  bundleProjectExtensions: (
+    seamPath: string,
+    entries: string[],
+    names: Record<string, readonly string[]>,
+    editorNames: Record<string, readonly string[]>,
+  ) => Promise<{ bundles: BundledExtension[] } | { error: string }>;
+  unwatchProjectExtensions: () => Promise<void>;
+  trustProjectExtensions: () => Promise<boolean>;
+  onProjectExtensionsChanged: (cb: () => void) => () => void;
 }
 
 declare global {
@@ -53,9 +63,25 @@ export class ElectronPlatform implements Platform {
 
   /** `seam`: the host's Seam instance — export walks a document's media
    *  sources, which extension node types contribute to. */
-  constructor(private readonly seam: Seam) {
+  constructor(private seam: Seam) {
     window.seamApi.onMenuExport(() => this.exportHandler?.());
   }
+
+  setSeam(seam: Seam) {
+    this.seam = seam;
+  }
+
+  /** The main process bundles (esbuild) and watches; this window evaluates. */
+  readonly projectExtensions: NonNullable<Platform["projectExtensions"]> = {
+    async bundle(seamPath, entries, names, editorNames) {
+      const res = await window.seamApi.bundleProjectExtensions(seamPath, entries, names, editorNames);
+      if ("error" in res) throw new Error(res.error);
+      return res.bundles;
+    },
+    onChanged: (cb) => window.seamApi.onProjectExtensionsChanged(cb),
+    stopWatching: () => void window.seamApi.unwatchProjectExtensions(),
+    trustAll: () => window.seamApi.trustProjectExtensions(),
+  };
 
   getInitial() {
     return window.seamApi.getInitialFile();

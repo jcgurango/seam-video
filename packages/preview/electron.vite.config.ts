@@ -8,6 +8,9 @@ export default defineConfig({
       lib: {
         entry: "src/main/index.ts",
       },
+      // esbuild (bundles project extensions) ships a native binary it finds
+      // relative to its own package: it must stay a real dependency.
+      rollupOptions: { external: ["esbuild"] },
     },
   },
   preload: {

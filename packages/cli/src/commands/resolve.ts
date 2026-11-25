@@ -7,9 +7,11 @@ import {
 } from "@seam/core";
 import { createInnerMeasurer } from "@seam/renderer";
 import { dirname } from "node:path";
-import { seam } from "../seam.js";
+import { seam as bundledSeam, seamFor } from "../seam.js";
 
-const { parseSeamFile, compileSeamFile, resolveComposition } = seam;
+// Rebound per file by the command: a document may bring project extensions.
+let seam = bundledSeam;
+let { parseSeamFile, compileSeamFile, resolveComposition } = seam;
 
 export interface ResolveOptions {
   output?: string;
@@ -29,6 +31,8 @@ export async function resolveCommand(file: string, options: ResolveOptions) {
     : DEFAULT_CANVAS_HEIGHT;
   const applySpatial = options.spatial !== false;
 
+  seam = await seamFor(filePath);
+  ({ parseSeamFile, compileSeamFile, resolveComposition } = seam);
   const json = readFileSync(filePath, "utf-8");
   const result = parseSeamFile(json);
   if (!result.success) {

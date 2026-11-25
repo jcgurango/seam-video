@@ -2,6 +2,12 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, protocol } from "electron";
 import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { copyFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { watch, type FSWatcher } from "node:fs";
+import {
+  bundleProjectExtensions,
+  type BundledExtension,
+  type HostModuleNames,
+} from "@seam/extension-loader/node";
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -159,6 +165,63 @@ app.whenReady().then(() => {
 
   // ── IPC: file I/O ────────────────────────────────────────────────
 
+  // ── IPC: project extensions ──────────────────────────────────────
+  // The renderer asks for the extensions a project lists; this process has
+  // the disk and esbuild, so it bundles them and sends the code back. It then
+  // watches every file that went into the bundles and tells the renderer when
+  // one changes, so an edit to an extension shows up live.
+  let extensionWatchers: FSWatcher[] = [];
+  let extensionChangeTimer: ReturnType<typeof setTimeout> | null = null;
+  const watchExtensionFiles = (files: string[]) => {
+    for (const w of extensionWatchers) w.close();
+    extensionWatchers = [];
+    for (const file of new Set(files)) {
+      try {
+        extensionWatchers.push(
+          watch(file, () => {
+            // Editors write in bursts (and some replace the file).
+            if (extensionChangeTimer) clearTimeout(extensionChangeTimer);
+            extensionChangeTimer = setTimeout(
+              () => mainWindow?.webContents.send("project-extensions-changed"),
+              150,
+            );
+          }),
+        );
+      } catch {
+        // A file that vanished between bundling and watching: nothing to watch.
+      }
+    }
+  };
+
+  ipcMain.handle(
+    "bundle-project-extensions",
+    async (
+      _event,
+      seamPath: string,
+      entries: string[],
+      names: HostModuleNames,
+      editorNames: HostModuleNames,
+    ): Promise<{ bundles: BundledExtension[] } | { error: string }> => {
+      try {
+        const bundles = await bundleProjectExtensions(seamPath, entries, names, editorNames);
+        watchExtensionFiles(bundles.flatMap((b) => b.inputs));
+        return { bundles };
+      } catch (err) {
+        // Keep watching what was there, so fixing the error reloads.
+        return { error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+  );
+
+  ipcMain.handle("unwatch-project-extensions", () => watchExtensionFiles([]));
+
+  // Debugging / automation: `SEAM_TRUST_PROJECT_EXTENSIONS=1` skips the
+  // "this project runs its own code — load it?" question for this run.
+  ipcMain.handle(
+    "trust-project-extensions",
+    () => process.env.SEAM_TRUST_PROJECT_EXTENSIONS === "1",
+  );
+
   ipcMain.handle("set-title", (_event, title: string) => {
     mainWindow?.setTitle(title);
   });
@@ -266,7 +329,9 @@ app.whenReady().then(() => {
 
   // Initial file from CLI arg or env var
   ipcMain.handle("get-initial-file", () => {
-    const args = process.argv.slice(2);
+    // The first argument that is not a switch (Electron / dev tooling pass
+    // their own, e.g. `--remote-debugging-port`).
+    const args = process.argv.slice(2).filter((a) => !a.startsWith("-"));
     const fileArg = args[0] || process.env.SEAM_FILE;
     if (!fileArg) return null;
     const filePath = resolve(fileArg);

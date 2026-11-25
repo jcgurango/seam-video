@@ -61,6 +61,41 @@ const rasterizers = new WeakMap<NodeTypes, Map<string, NodeRasterizer | null>>()
 /** The page's rasterizer for `type` under this Seam instance's node types
  *  (`seam.nodeTypes`), or null when the type has none — its extension was
  *  registered from the pure entry instead of its `./render` entry. */
+// ── Errors ──────────────────────────────────────────────────────────
+// A rasterizer runs extension code — with project extensions, the project's
+// own. One that throws must not take the frame (or the app) down: the host
+// catches it, draws nothing for that node, and reports it here.
+
+const errorListeners = new Set<(message: string) => void>();
+const reported = new Set<string>();
+
+/** Hear about rasterizers that throw (each distinct message once, until
+ *  {@link clearRasterErrors}). Returns the unsubscribe. */
+export function subscribeRasterErrors(cb: (message: string) => void): () => void {
+  errorListeners.add(cb);
+  return () => errorListeners.delete(cb);
+}
+
+/** Forget what was reported (new code was loaded: say it again if it still fails). */
+export function clearRasterErrors(): void {
+  reported.clear();
+}
+
+/** Run a rasterizer call; on a throw report it and return null. */
+export function guardRaster<T>(what: string, call: () => T): T | null {
+  try {
+    return call();
+  } catch (err) {
+    const message = `${what} failed: ${err instanceof Error ? err.message : String(err)}`;
+    if (!reported.has(message)) {
+      reported.add(message);
+      console.error(`[seam] ${message}`, err);
+      for (const cb of errorListeners) cb(message);
+    }
+    return null;
+  }
+}
+
 export function rasterizerFor(nodeTypes: NodeTypes, type: string): NodeRasterizer | null {
   let byType = rasterizers.get(nodeTypes);
   if (!byType) {

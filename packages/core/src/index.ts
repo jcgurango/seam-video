@@ -3,6 +3,7 @@ export * from "./types.js";
 export * from "./resolved-types.js";
 export type { ValidationResult } from "./validate.js";
 export { createSeam, type Seam } from "./seam.js";
+export { canvasNode, type CanvasFrame, type CanvasNodeOptions } from "./canvas-node.js";
 export type {
   EditorExtension,
   EditorCommand,

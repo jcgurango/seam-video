@@ -73,7 +73,7 @@ scheduled; they come back as use cases if and when JC brings them.
 | 2 | Map | done | node-type contract, host services, lifecycle, child placement |
 | 3 | Captions (CC cut + CC generation) | done (A–E) | non-visual node types, a collected channel, overlay rendering, views, commands, services |
 | 4 | Text | evicted into `extensions/text`; `wrap: false` (text sized by what it says) added on top. Awaiting JC's test | extension dependencies (`requires`), leaf self-drawing nodes, New-panel tiles, measured inner canvases |
-| 5 | **Project extensions** (Phase B) | next — being scoped | extensions loaded from the project folder; a per-document `Seam` instance; bundling project code; trust |
+| 5 | **Project extensions** (Phase B) | built (CLI, renderer, desktop editor, preview app); awaiting JC's test | extensions loaded from the project folder; a per-document `Seam` instance; bundling project code; trust; `canvasNode` |
 
 ### Use-case projects (Phase C)
 
@@ -292,90 +292,62 @@ Settled details:
 - Extension dependencies: Captions declares `requires: ["text"]` (built with
   the Text eviction).
 
-## Where we are (handoff, 2026-11-22)
+## Where we are (handoff, 2026-11-25)
 
-Committed by JC: everything through Captions (`99bfbc1 Phase 2: Captions
-extension`). **Uncommitted in the working tree: roadmap item 4 — Text
-evicted from core into `extensions/text`** (`@seam/extension-text`).
+Committed by JC: everything through Text, `wrap: false`, `fitSelf` and the
+direction documents (`b898c5c Project-extensions preparation`).
+**Uncommitted in the working tree: Phase B, the project-extension system.**
 
-What moved:
+What exists (see "Project extensions" in the contract):
 
-- the `text` node type: schema, types, resolve branch, spatial special
-  cases and the flatten branch are gone from core; the node is now a
-  `NodeTypeDef` with its fields declared as data;
-- the layout engine (`textLayout.ts`, `textCanvas.ts`, the Pretext
-  dependency) → `extensions/text/src/render/`;
-- the hosts' text paths: the preview's `TextStore` and the renderer's
-  `frameSource` text branch are deleted — both hosts draw text through the
-  one rasterizer the extension attaches, like a map;
-- the editor's hand-written text catalog, timeline label, block colour and
-  New-panel tile → generated rows / `editor.blockLabel` / `editor.palette`;
-  the text itself and `padding` are edited in the extension's own
-  "Text content" Properties section.
+- `@seam/extension-loader` — reads a document's `extensions` list, bundles
+  each entry with esbuild, evaluates the bundle in Node or a browser.
+- The CLI builds a `Seam` instance per file (`seamFor`); `render`,
+  `resolve`, `flat` and `distill` use it.
+- The desktop editor builds one per PROJECT: Electron's main process
+  bundles and watches, the window evaluates and swaps the instance; the
+  player is rebuilt on the same playhead. A trust question on first load
+  (`SEAM_TRUST_PROJECT_EXTENSIONS=1` skips it — debugging / automation).
+- The preview app does the same for the file it was launched on.
+- A throwing `draw` is caught in the preview / editor (toast, node skipped)
+  and named in a render failure.
+- `canvasNode` in core: a self-drawing node type from one `draw` function.
+- `examples/project-extension/`: a demo project (one single-file extension,
+  one package-folder extension) and the authoring guide (`README.md`).
 
-Captions now `requires: ["text"]` and takes the layout engine from
-`@seam/extension-text/render`. Every host installs
-`[adjustments, map, text, captions]`.
+Verified: unit tests (loader, `canvasNode`); a CLI render of the example;
+the Electron editor driven over the DevTools protocol (project loads, both
+extensions draw, New tile, live reload keeps the playhead, a throwing
+`draw` → toast, a build error → toast and the old version keeps running);
+the preview app (loads, live reload).
 
-What stays in core, on purpose: the font-fallback family names
-(`text/fallbackFonts.ts` — the Map extension's labels use them too), the
-`TextPadding` box type and `samplePadding`. Font REGISTRATION is still each
-host's own job (renderer `installFonts`, browser `loadFallbackFonts`) and
-the Node `OffscreenCanvas` shim still lives in the renderer.
+Known gaps, deliberately left for a use case to force:
 
-Behaviour that changed (all small):
+- **Export Project / Save As do not carry extension folders.** The `.seam`
+  keeps its relative `extensions` paths; the folders are not copied.
+- **No type declarations for authors.** `import … from "@seam/core"` works
+  at run time (the host provides it), but an editor only gets types if the
+  project can see Seam's packages. Nothing is published yet.
+- **The trust question is a native `confirm`.** It blocks the window; an
+  in-app dialog is the better form.
+- **The web shell cannot load project extensions** (on hold anyway); it
+  says so.
+- **2D canvas only.** GPU access (three.js, shaders) is the expected first
+  contract extension.
+- **A dependency used by two project extensions is bundled twice**, and
+  Seam never runs `npm install` itself.
+- The standalone preview app does not surface draw errors on screen (console
+  only).
 
-- a `text` node cut by a composition window (or the crop at 0) now keeps
-  its keyframes on its original span, like any extension node, instead of
-  re-running them over the shortened one;
-- `letterHeight` must be a non-negative percentage (`"120%"`); the old
-  schema also let a negative one through;
-- in the Properties panel `fontStyle` is a text box (it was a 3-way
-  select), `padding` accepts the 2- and 4-value forms, and the text / padding
-  rows sit in their own section below the generated ones;
-- a document with `text` nodes does not validate on a Seam instance without
-  the Text extension (true of every host's own instance; relevant to tests
-  and to anyone calling `createSeam()` bare).
+**Next:** JC brings the first use-case project (Phase C). Add to the
+contract only what that use case needs, and record it in the Phase C table.
 
-Verified: build + all tests; live in the web editor (New tile, block label,
-runs, animated font size, rotation gizmo, Properties rows, a caption over
-text). Golden: bit-identical to the reference (see "Golden project"). NOT exercised: the Electron shell, a
-Docker build of the web image.
-
-**Added on top (uncommitted): `wrap: false`** — JC's planned "single line
-of text" (old Flash's, or SVG's). Lines break only at `\n`, and the node's
-inner canvas is the MEASURED size of the text plus `padding` instead of
-`contentWidth` / `contentHeight` (authoring those with it is a validation
-error). From there it is an inner canvas like any other: the parent's
-`objectFit` fits it, `size` / `origin` / `translation` place it — a piece of
-rasterized media whose intrinsic size is the text's. See "Measured inner
-canvases" in the contract. Verified by unit tests on the real Skia path and
-a rendered sample frame (true size + rotation, `origin: "0%"`, a fitted
-one); not looked at in the browser editor.
-
-`objectFit` (confirmed by JC, 2026-11-22): a container's `objectFit` fits
-its CHILDREN; a node is fitted by its parent's. So unwrapped text at true
-pixel size needs `objectFit: "center"` on its container. `FILE-FORMAT.md`
-said the opposite and is corrected.
-
-**`fitSelf`** (core, added at JC's request): a visual node's own fit into
-its parent, overriding the parent's `objectFit` for that node alone. Not
-inherited by its children; refused on the root. `resolve-spatial.ts`
-(`fitForSelf = input.fitSelf ?? parentObjectFit`) — the render list and the
-gizmo already read the per-node baked fit. `fitSelf: "center"` on unwrapped
-text is the direct way to its true pixel size.
-
-**Next, in order:**
-
-1. Roadmap row 5, project extensions. Scope it with JC first (open
-   decisions: how a project declares its extensions, TypeScript, the trust
-   prompt); no code before he confirms.
-2. Loose ends: fonts as a host service (my idea, not a request — JC has it
-   noted; only worth building for per-project or extension-shipped fonts);
-   a CLI command for `toSrt` / `toVtt`; converting
-   the golden project's bin-entry transcript `data` nodes; Adjustments
-   merging its fields into `VisualExtensionFields`; caption preset rename;
-   the renderer's `planned-source` test is load-sensitive.
+Loose ends from earlier phases: fonts as a host service (my idea, noted by
+JC, not requested); a CLI command for `toSrt` / `toVtt`; converting the
+golden project's bin-entry transcript `data` nodes; Adjustments merging its
+fields into `VisualExtensionFields`; caption preset rename; the renderer's
+`planned-source` test is load-sensitive; the web shell needs catching up
+(`docs/platforms.md`).
 
 **How JC wants this run:** one stage at a time, each green (build + tests),
 then stop and let him test and commit — he commits himself. Check the golden
@@ -386,6 +358,10 @@ Clean breaks, no converters. Keep this document and `CLAUDE.md` current.
 
 | Date | Decision | Why |
 |------|----------|-----|
+| 2026-11-25 | A project lists its extensions explicitly in the `.seam` root (`"extensions": [...]`) | JC agreed: visible in the document, and the start of "a `.seam` declares what it needs" |
+| 2026-11-25 | The EXTENSION owns `package.json` / `node_modules`, not the project; a single file needs neither | JC asked which; promotion to the bundled set is then moving a folder, and extensions stay independent |
+| 2026-11-25 | TypeScript allowed; third-party libraries come from the extension's own `node_modules`; Seam does not run `npm install` | Agreed with JC |
+| 2026-11-25 | The trust question ships with the system; `SEAM_TRUST_PROJECT_EXTENSIONS=1` skips it for debugging / automation | JC's suggestion, after my first attempt to drive the native prompt |
 | 2026-11-25 | Next step is the project-extension system; afterwards the contract grows only through concrete use-case projects JC brings, until he calls it done | JC's plan: grow the API from real needs, not from a speculative roadmap |
 | 2026-11-25 | Project code reaches a document as a project-local *extension* on the same contract as bundled ones (not a separate "code node" API) | Promotion to the bundled set is then free, and a one-off still gets fields, Properties rows and validation |
 | 2026-11-25 | Shaders / transitions and the motion suite are unscheduled; they return as use cases if JC brings them | Same reason |
@@ -823,6 +799,47 @@ empty style is kept.
 
 The old `data`-based tools (the built-in transcribe button, separate / group
 words, the bin-only CC cut mode) were removed in stage E.
+
+### Project extensions (Phase B)
+
+A document's root may list extensions that live in the project's folder:
+
+```json
+{ "type": "composition", "extensions": ["./ext/title.ts", "./ext/chart"], "children": [] }
+```
+
+- An entry is a path relative to the `.seam`: a **module** (TS / JS), or a
+  **folder that is a package** — entry point from `package.json`
+  `exports["."]` / `module` / `main`, else `index.{ts,tsx,js,mjs}`; an
+  optional editor part from `exports["./editor"]`, else
+  `editor.{tsx,ts,jsx,js}`; dependencies from ITS OWN `node_modules`.
+- The module's default export (or an export named `extension`) is a
+  `SeamExtension` — the same contract as a bundled one. A package's editor
+  part default-exports an `EditorExtension`.
+- **Loading** (`@seam/extension-loader`): `./node` bundles each entry with
+  esbuild into ONE self-contained ES module (`bundleProjectExtensions`);
+  the neutral entry evaluates it (`evaluateExtension`, a `data:` module in
+  Node, a Blob URL in a browser). Host-provided modules are NOT bundled:
+  imports of `@seam/core` (and `react`, `react/jsx-runtime` in an editor
+  part) are rewritten to read a table the host fills in
+  (`provideHostModules`), so the extension shares the host's instances.
+- **The instance is per document.** A host reads the list from the raw
+  JSON (it must, before it can validate), loads the extensions, and calls
+  `createSeam([...bundled, ...project])`. Collisions (names, fields, node
+  types) fail there with the usual messages. In the editor the instance is
+  state (`App` → `SeamContext`), replaced when a project opens, when the
+  document's list changes, or when a watched extension file changes.
+- **`canvasNode({ type, fields?, editor?, draw(ctx, frame) })`** (core):
+  the rasterizer for "just let me draw" — a canvas per node, cleared and
+  saved / restored around each call. `frame` = `{ t, duration, progress,
+  width, height, node }`. `draw` must be a pure function of time.
+- **Trust.** Loading runs the project's code. The editor asks once per
+  project and set of entries (remembered in `localStorage`); the CLI and
+  the preview app print a notice and go ahead.
+- **Failure.** A build error names the entry, file and line (and suggests
+  `npm install` for an unresolved import); in the editor the previous
+  instance keeps running. A rasterizer that throws is caught per node
+  (`guardRaster` in the preview; a named error in the renderer).
 
 ### Dependencies, leaf nodes and the New panel (Text, item 4)
 

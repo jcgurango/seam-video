@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { Timeline, VideoCanvas } from "@seam/preview";
+import { Timeline, VideoCanvas, clearRasterErrors, subscribeRasterErrors, useTimeline } from "@seam/preview";
 import {
   DEFAULT_CANVAS_HEIGHT,
   DEFAULT_CANVAS_WIDTH,
@@ -40,6 +40,13 @@ import TranscribeProgressOverlay from "./TranscribeProgressOverlay.js";
 import ExportProgressOverlay from "./ExportProgressOverlay.js";
 import { compileDocument } from "./compile.js";
 import ExtensionViewHost from "./ExtensionViewHost.js";
+import {
+  entriesOf,
+  isTrusted,
+  loadProjectInstance,
+  rememberTrust,
+  type ProjectInstance,
+} from "./projectExtensions.js";
 import { EditorExtensionsContext, type EditorExtensionsValue } from "./extensionContext.js";
 import { isTypingInEditableSurface } from "./keyboardGuards.js";
 import type { Composition } from "@seam/core";
@@ -130,19 +137,129 @@ function SelectionBar({
 /** Root component. Provides the host's Seam instance to every component and
  *  hook below (`useSeam`), whichever screen `AppBody` is showing. */
 export default function App(props: AppProps) {
+  const { platform } = props;
+  // The installation's own instance: core + the bundled extensions.
+  const base = useMemo<ProjectInstance>(
+    () => ({ seam: props.seam, editorExtensions: props.editorExtensions ?? [], entries: [] }),
+    [props.seam, props.editorExtensions],
+  );
+  // The instance the open project runs on: `base`, or `base` plus the
+  // project's own extensions. Everything below reads this one.
+  const [project, setProject] = useState<ProjectInstance>(base);
+  const [generation, setGeneration] = useState(0);
+  const [notice, setNotice] = useState<string[]>([]);
+  // What the current instance was built for.
+  const loaded = useRef<{ filePath: string | null; entries: string }>({ filePath: null, entries: "[]" });
+
+  const adopt = useEvent((next: ProjectInstance, filePath: string | null) => {
+    loaded.current = { filePath, entries: JSON.stringify(next.entries) };
+    if (next.seam === project.seam) return;
+    platform.setSeam(next.seam);
+    clearRasterErrors(); // new code: report again if it still fails
+    setProject(next);
+    setGeneration((g) => g + 1);
+  });
+
+  /** Build (or reuse) the instance for a project. Asks before running a
+   *  project's code the first time; a refusal opens it on the bundled set. */
+  const prepareProject = useEvent(
+    async (filePath: string | null, entries: readonly string[]): Promise<ProjectInstance> => {
+      if (entries.length === 0) {
+        platform.projectExtensions?.stopWatching();
+        adopt(base, filePath);
+        return base;
+      }
+      const skipQuestion = (await platform.projectExtensions?.trustAll()) === true;
+      if (filePath != null && !skipQuestion && !isTrusted(filePath, entries)) {
+        const ok = window.confirm(
+          `This project loads its own extensions:\n\n${entries.map((e) => `  ${e}`).join("\n")}\n\n` +
+            "That runs code from the project's folder on this computer. Only allow it for projects you trust.\n\nLoad them?",
+        );
+        if (!ok) {
+          adopt(base, filePath);
+          throw new Error(
+            "The project's extensions were not loaded, so the parts of it that need them cannot be shown. Reopen the project to be asked again.",
+          );
+        }
+        rememberTrust(filePath, entries);
+      }
+      const next = await loadProjectInstance(platform, base, filePath, entries);
+      adopt(next, filePath);
+      return next;
+    },
+  );
+
+  /** The open document's own list changed (or its path did): follow it. */
+  const syncProject = useEvent((filePath: string | null, entries: readonly string[]) => {
+    const key = JSON.stringify(entries);
+    if (loaded.current.filePath === filePath && loaded.current.entries === key) return;
+    prepareProject(filePath, entries).catch((err) => setNotice([String(err instanceof Error ? err.message : err)]));
+  });
+
+  // An extension's file changed on disk: rebuild and swap. A build that
+  // fails keeps the instance that works and says why.
+  useEffect(() => {
+    return platform.projectExtensions?.onChanged(() => {
+      const { filePath, entries } = loaded.current;
+      const list = JSON.parse(entries) as string[];
+      if (list.length === 0) return;
+      loadProjectInstance(platform, base, filePath, list)
+        .then((next) => {
+          adopt(next, filePath);
+          setNotice([]);
+        })
+        .catch((err) => setNotice([String(err instanceof Error ? err.message : err)]));
+    });
+  }, [platform, base, adopt]);
+
+  // An extension that throws while drawing (a project's own code, say): the
+  // preview skips that node and says so here.
+  useEffect(() => subscribeRasterErrors((message) => setNotice((n) => (n.includes(message) ? n : [...n, message]))), []);
+
   return (
-    <SeamContext.Provider value={props.seam}>
-      <AppBody {...props} />
+    <SeamContext.Provider value={project.seam}>
+      <AppBody
+        platform={platform}
+        seam={project.seam}
+        editorExtensions={project.editorExtensions}
+        seamGeneration={generation}
+        prepareProject={prepareProject}
+        syncProject={syncProject}
+      />
+      <Toast messages={notice} kind="error" onDismiss={() => setNotice([])} />
     </SeamContext.Provider>
   );
 }
 
-function AppBody({ platform, seam, editorExtensions = [] }: AppProps) {
+/** Remembers the playhead outside the player, so a rebuilt player (see the
+ *  `key` on `<Timeline>`) starts where the previous one was. */
+function PlayheadMemo({ store }: { store: React.MutableRefObject<number> }) {
+  const { currentTime } = useTimeline();
+  store.current = currentTime;
+  return null;
+}
+
+interface AppBodyProps extends AppProps {
+  /** Bumped whenever `seam` is replaced: the player is rebuilt for it. */
+  seamGeneration: number;
+  prepareProject: (filePath: string | null, entries: readonly string[]) => Promise<ProjectInstance>;
+  syncProject: (filePath: string | null, entries: readonly string[]) => void;
+}
+
+function AppBody({
+  platform,
+  seam,
+  editorExtensions = [],
+  seamGeneration,
+  prepareProject,
+  syncProject,
+}: AppBodyProps) {
   // Drop pushes that don't change the document JSON. Mutations
   // (timeline drags, script re-runs, JSON saves that round-trip to the
   // same shape) otherwise hand back a fresh reference, which would
   // re-memoize playerTimeline, fire <Timeline>'s setTimeline effect,
   // re-prime media, and steal Monaco's cursor focus.
+  const playheadMemo = useRef(0);
   const history = useHistory<SeamFile>(EMPTY_DOCUMENT, {
     isEqual: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
@@ -275,7 +392,7 @@ function AppBody({ platform, seam, editorExtensions = [] }: AppProps) {
       setErrors([String(err)]);
       return null;
     }
-  }, [document, mediaEpoch]);
+  }, [document, mediaEpoch, seam]);
 
   const playerTimeline = useMemo<ResolvedTimeline | null>(() => {
     if (activeDoc === document) return rootTimeline;
@@ -286,7 +403,7 @@ function AppBody({ platform, seam, editorExtensions = [] }: AppProps) {
       console.error("[App] playerTimeline resolve failed:", err, { activeDoc });
       return null;
     }
-  }, [activeDoc, document, rootTimeline]);
+  }, [activeDoc, document, rootTimeline, seam]);
 
   const editorTimeline = useMemo<ResolvedTimeline | null>(() => {
     try {
@@ -298,7 +415,7 @@ function AppBody({ platform, seam, editorExtensions = [] }: AppProps) {
       console.error("[App] editorTimeline resolve failed:", err, { activeDoc });
       return null;
     }
-  }, [activeDoc]);
+  }, [activeDoc, seam]);
 
   const updateTitle = useCallback(
     (fp: string | null) => {
@@ -325,6 +442,7 @@ function AppBody({ platform, seam, editorExtensions = [] }: AppProps) {
     // The authored doc is the source of truth — bin references and
     // script outputs are resolved at compile time by the preview /
     // render pipeline, not stored back into the doc.
+    playheadMemo.current = 0; // a newly opened document starts at the top
     history.reset(doc);
     setFilePath(fp);
     setErrors([]);
@@ -333,13 +451,29 @@ function AppBody({ platform, seam, editorExtensions = [] }: AppProps) {
   });
 
   const openFromJson = useEvent(async (json: string, fp: string) => {
-    const result = seam.parseSeamFile(json);
+    // The project's own extensions load first: the document can only be
+    // validated by an instance that knows what they add.
+    let instance: ProjectInstance;
+    try {
+      instance = await prepareProject(fp, entriesOf(json));
+    } catch (err) {
+      setErrors([err instanceof Error ? err.message : String(err)]);
+      return;
+    }
+    const result = instance.seam.parseSeamFile(json);
     if (!result.success) {
       setErrors(result.errors);
       return;
     }
     await loadDocument(result.data, fp);
   });
+
+  // The open document lists its extensions itself: when that list (or the
+  // file's path) changes — a JSON edit, Save As — load what it now says.
+  const extensionList = JSON.stringify(document.extensions ?? []);
+  useEffect(() => {
+    syncProject(filePath, JSON.parse(extensionList) as string[]);
+  }, [filePath, extensionList, syncProject]);
 
   // ── Web URL routing ──────────────────────────────────────────────
   // Push the URL for a navigation the user initiated (so Back/Forward and
@@ -1067,12 +1201,18 @@ function AppBody({ platform, seam, editorExtensions = [] }: AppProps) {
 
     return (
       <Timeline
+        // The player is built for one Seam instance (its shader, its
+        // rasterizers): a new instance — a project with its own extensions
+        // opened, or one of them was edited — gets a new player, at the
+        // playhead the old one was on.
+        key={seamGeneration}
         timeline={playerTimeline}
         seam={seam}
         basePath={basePath}
         preserveTime
-        initialTime={0}
+        initialTime={playheadMemo.current}
       >
+        <PlayheadMemo store={playheadMemo} />
         <div
           style={{
             display: "flex",
