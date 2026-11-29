@@ -4,7 +4,8 @@
   "scripts": {
     "build": "pnpm -r run build",
     "test": "pnpm -r run test",
-    "dev": "pnpm -r run dev"
+    "dev": "pnpm -r run dev",
+    "local-install": "pnpm build && npm uninstall -g @seam-media/cli && npm install -g ./packages/cli"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
