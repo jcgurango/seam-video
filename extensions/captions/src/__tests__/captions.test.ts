@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { text } from "@seam/extension-text";
 import { createSeam, resolveSpatial, type Composition } from "@seam/core";
-import { captions, captionText, type ResolvedCaption } from "../index.js";
+import { captions, captionText, joinWords, type ResolvedCaption } from "../index.js";
 
 const seam = createSeam([text, captions]);
 const doc = (children: unknown[], root: Record<string, unknown> = {}) => ({
@@ -142,5 +142,14 @@ describe("captions — resolution", () => {
       expect(key in c, key).toBe(false);
       expect(key in c.children[0], key).toBe(false);
     }
+  });
+});
+
+describe("joinWords", () => {
+  it("spaces words, attaching a hyphen-led word to the one before it", () => {
+    expect(joinWords(["It's", "gonna", "rain"])).toBe("It's gonna rain");
+    expect(joinWords(["well", "-known", "reef"])).toBe("well-known reef");
+    expect(joinWords(["-ish"])).toBe("-ish");
+    expect(joinWords([])).toBe("");
   });
 });

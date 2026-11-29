@@ -20,3 +20,5 @@ export { NodeBackend, parseColor } from "./NodeBackend.js";
 export type { NodeFrame } from "./NodeBackend.js";
 export { FrameSource, collectDrawables } from "./frameSource.js";
 export { createInnerMeasurer } from "./nodeRasterizers.js";
+export { renderFrames, encodeFrame } from "./frames.js";
+export type { RenderFramesOptions, RenderFramesResult, RenderedFrame } from "./frames.js";

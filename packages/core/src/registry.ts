@@ -332,6 +332,14 @@ export interface NodeTypeDef {
    *  (validate / resolve) never load the rasterizer's dependencies. */
   readonly rasterizer?: (host: RasterHost) => NodeRasterizer;
   /**
+   * Pure. The words this node carries, in full — a caption's phrase, a text
+   * node's text — or nothing when it says nothing. The ONE place a type
+   * defines how its content reads as plain text: tools that describe a
+   * document (the CLI's outline, search, labels) ask here instead of knowing
+   * each type's fields.
+   */
+  text?(node: Record<string, unknown>): string | undefined;
+  /**
    * Pure. True when this node's inner canvas is not `contentWidth` /
    * `contentHeight` but whatever its rasterizer MEASURES it to be each frame
    * ({@link NodeRasterizer.measure}) — a text node that does not wrap is as

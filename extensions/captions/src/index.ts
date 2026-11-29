@@ -152,16 +152,19 @@ export function captionText(caption: {
   const words = (caption.children ?? []).filter((c) => c.type === "word") as unknown as {
     text: string;
   }[];
-  if (words.length > 0) return words.map((w) => w.text).reduce((previous, next) => {
-    // Hyphenated words are not spaced.
-    if (next.startsWith('-')) {
-      return previous + next;
-    }
-
-    return previous + " " + next;
-  }, "");
-
+  if (words.length > 0) return joinWords(words.map((w) => w.text));
   return caption.text ?? "";
+}
+
+/** Words as a phrase: separated by spaces, except that a word starting with
+ *  a hyphen (the second half of a hyphenated word, as transcripts split
+ *  them) is attached to the one before it. */
+export function joinWords(words: readonly string[]): string {
+  let out = "";
+  for (const word of words) {
+    out += out === "" || word.startsWith("-") ? word : ` ${word}`;
+  }
+  return out;
 }
 
 // ── The definition ──────────────────────────────────────────────────
@@ -206,6 +209,7 @@ function styleShape(z: Parameters<Extract<FieldSpec, { type: "custom" }>["schema
 /** `word`: one word of a caption. */
 export const wordNode: NodeTypeDef = {
   type: "word",
+  text: (node) => (typeof node.text === "string" && node.text !== "" ? node.text : undefined),
   visual: false,
   fields: [{ key: "text", type: "string", required: true, label: "Word", group: GROUP }],
   editor: {
@@ -218,6 +222,8 @@ export const wordNode: NodeTypeDef = {
 /** `caption`: a phrase whose children are its words. */
 export const captionNode: NodeTypeDef = {
   type: "caption",
+  // What it says: its words as a phrase (`joinWords`), else its own text.
+  text: (node) => captionText(node as { text?: string; children?: { type: string }[] }) || undefined,
   visual: false,
   children: ["word"],
   span: "children",

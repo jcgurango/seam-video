@@ -18,6 +18,11 @@ if (!process.env.SEAM_RENDERER_ASSETS && existsSync(resolvePath(selfDir, "fonts"
   process.env.SEAM_RENDERER_ASSETS = selfDir;
 }
 
+import { outlineCommand } from "./commands/outline.js";
+import { framesCommand } from "./commands/frames.js";
+import { validateCommand } from "./commands/validate.js";
+import { GUIDE } from "./guide.js";
+
 const program = new Command();
 
 program
@@ -93,6 +98,45 @@ program
     "Folder for trimmed media (default: distilled-media next to the output .seam)",
   )
   .action(distillCommand);
+
+program
+  .command("outline <file>")
+  .description(
+    "Print the cut as a compact table: every node with its timeline start/end, source and in/out, tags, description and text. The place to start when reading a project.",
+  )
+  .option("--json", "Emit JSON (header + rows) instead of the table")
+  .option("--depth <n>", "How many levels of nested compositions to list (default 2)")
+  .action(outlineCommand);
+
+program
+  .command("frames <file>")
+  .description(
+    "Render still frames of the timeline — what the final video shows at those moments — as image files, and print a JSON index of them. Ask for every time you need in one call.",
+  )
+  .option("-o, --output <dir>", "Folder for the images (default: <file>-frames beside the .seam)")
+  .option("--times <list>", 'Exact times in seconds, comma-separated: "1.5,12,40.2"')
+  .option("--every <seconds>", "One frame every N seconds (within --from / --to)")
+  .option("--count <n>", "N evenly spaced frames (within --from / --to). Default 12")
+  .option("--from <seconds>", "Start of the range for --every / --count")
+  .option("--to <seconds>", "End of the range for --every / --count")
+  .option("--width <px>", "Output width; the height follows the aspect ratio (default: full size)")
+  .option("--format <jpg|png>", "Image format", "jpg")
+  .option("--quality <1-100>", "JPEG quality", "82")
+  .action(framesCommand);
+
+program
+  .command("validate <file>")
+  .description(
+    "Check a .seam the way a render would, without rendering: JSON, project extensions, schema, compile and resolve. Exits 1 with the problems, or 0 with a one-line summary.",
+  )
+  .action(validateCommand);
+
+program
+  .command("guide")
+  .description("Print a working reference for driving Seam from the command line (written for AI agents)")
+  .action(() => {
+    process.stdout.write(GUIDE);
+  });
 
 // parseAsync (not parse) so async command actions are awaited and their
 // rejections surface here with full detail, rather than becoming an unhandled

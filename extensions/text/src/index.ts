@@ -202,6 +202,8 @@ const fields: FieldSpec[] = [
 /** `text`: a designed piece of text on its own inner canvas. */
 export const textNode: NodeTypeDef = {
   type: "text",
+  // What it says: its runs joined, styling aside.
+  text: (node) => plainText(node.text as TextNode["text"] | undefined) || undefined,
   fields,
   draws: true,
   // Text that does not wrap is as big as what it says: its rasterizer

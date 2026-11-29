@@ -200,11 +200,15 @@ export async function renderSeamToFile(
     );
   }
   const temporal = seam.resolveComposition(doc);
-  const width =
-    options.width ?? (temporal.contentWidth as number | undefined) ?? DEFAULT_CANVAS_WIDTH;
-  const height =
-    options.height ?? (temporal.contentHeight as number | undefined) ?? DEFAULT_CANVAS_HEIGHT;
-  const timeline = resolveSpatial(temporal, width, height);
+  // The timeline's own canvas (what it is laid out on) and the output size
+  // (what is encoded). `--width` / `--height` change only the latter: the
+  // render list scales the canvas into the output. Laying out at the output
+  // size instead would re-flow a project that authors no canvas.
+  const canvasWidth = (temporal.contentWidth as number | undefined) ?? DEFAULT_CANVAS_WIDTH;
+  const canvasHeight = (temporal.contentHeight as number | undefined) ?? DEFAULT_CANVAS_HEIGHT;
+  const width = options.width ?? canvasWidth;
+  const height = options.height ?? canvasHeight;
+  const timeline = resolveSpatial(temporal, canvasWidth, canvasHeight);
   // Swap proxied sources before anything reads them (decode, audio, maps).
   if (options.proxies) applyProxies(seam, timeline.children, options.proxies);
   const basePath = dirname(seamPath);

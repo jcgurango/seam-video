@@ -14,6 +14,7 @@
 import { walkResolved, type ResolvedChild, type SurfaceView } from "@seam/core";
 import {
   captionText,
+  joinWords,
   DEFAULT_CAPTION_STYLE,
   type CaptionRouting,
   type CaptionStyle,
@@ -136,14 +137,7 @@ export function deriveCues(captions: readonly CaptionCue[], style: CaptionSurfac
         // The first phrase starts with the caption; each runs until the next.
         start: i === 0 ? cue.start : words[0].start,
         end: i === groups.length - 1 ? cue.end : groups[i + 1][0].start,
-        text: words.map((w) => w.text).reduce((previous, next) => {
-          // Hyphenated words are not spaced.
-          if (next.startsWith('-')) {
-            return previous + next;
-          }
-
-          return previous + " " + next;
-        }, ""),
+        text: joinWords(words.map((w) => w.text)),
         words,
       });
     });
@@ -204,12 +198,18 @@ export function toSrt(cues: readonly CaptionCue[]): string {
     .join("\n");
 }
 
-/** The cues as a WebVTT (.vtt) document. */
+/** The cues as a WebVTT (.vtt) document. A cue with a `speaker` carries it
+ *  as a voice tag (`<v faye>…`), WebVTT's own way of naming who speaks. */
 export function toVtt(cues: readonly CaptionCue[]): string {
   return (
     "WEBVTT\n\n" +
     byTime(cues)
-      .map((cue) => `${stamp(cue.start, ".")} --> ${stamp(cue.end, ".")}\n${cue.text}\n`)
+      .map(
+        (cue) =>
+          `${stamp(cue.start, ".")} --> ${stamp(cue.end, ".")}\n${
+            cue.speaker ? `<v ${cue.speaker.replace(/[<>\n]/g, " ")}>` : ""
+          }${cue.text}\n`,
+      )
       .join("\n")
   );
 }
