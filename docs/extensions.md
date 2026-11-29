@@ -667,7 +667,7 @@ Captions commands (stage D1):
 
 | Command | Does |
 |---------|------|
-| Generate captions (`CC`) | Transcribes the selection. A composition gets its captions INSIDE it, placed by number in its inner time; a clip / audio gets them beside it, anchored to its source time |
+| Generate captions (`CC`) | Transcribes the selection — or, with nothing selected, the ROOT composition (the whole timeline's mix; captions go into the root, placed by number). A composition gets its captions INSIDE it, placed by number in its inner time; a clip / audio gets them beside it, anchored to its source time |
 | Reauthor (`CC✎`) | Sets the selected composition's `captions` to `"off"` and writes what it was showing out as caption nodes beside it, anchored to its source time (the root's `maxChars` applied) |
 | Convert to text (`CC→T`) | Replaces root-level captions with `text` nodes carrying the root's style |
 

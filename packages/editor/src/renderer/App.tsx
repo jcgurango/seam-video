@@ -32,7 +32,7 @@ import MediaSyncOverlay, {
 import { useCloud } from "./cloud/useCloud.js";
 import SettingsDialog from "./SettingsDialog.js";
 import { useSettings, DEFAULT_GENERATOR_SERVER_URL } from "./useSettings.js";
-import { useTranscribe, type CompositionAudioMode } from "./useTranscribe.js";
+import { ROOT_INDEX, useTranscribe, type CompositionAudioMode } from "./useTranscribe.js";
 import { useNormalize } from "./useNormalize.js";
 import CompositionAudioDialog from "./CompositionAudioDialog.js";
 import Toast from "./Toast.js";
@@ -1089,10 +1089,12 @@ function AppBody({
         videoFrames: (source, times, size) =>
           grabVideoFrames(platform.resolveSource(source, basePath), times, size),
         transcribe: async (): Promise<Transcript[]> => {
-          if (rootSelectedIndices.length === 0) return [];
+          // Nothing selected = the root composition (the whole timeline).
+          const wholeTimeline = rootSelectedIndices.length === 0;
+          if (wholeTimeline && selection.length > 0) return []; // only nested nodes selected
           setTranscribeNotice([]);
           let mode: CompositionAudioMode = "first-run";
-          if (selectedCompositionCount > 0) {
+          if (selectedCompositionCount > 0 || wholeTimeline) {
             // A composition in the selection needs a mix-mode choice first.
             const chosen = await new Promise<CompositionAudioMode | null>((resolve) => {
               compAudioWaiter.current = resolve;
@@ -1103,7 +1105,7 @@ function AppBody({
           }
           const results = await transcriber.transcribe(document, rootSelectedIndices, mode);
           return results.map((r) => ({
-            key: rootKeyFromIndex(r.index),
+            key: r.index === ROOT_INDEX ? "" : rootKeyFromIndex(r.index),
             anchorBase: r.anchorBase,
             rate: r.rate,
             segments: r.segments,
@@ -1437,7 +1439,7 @@ function AppBody({
 
       <CompositionAudioDialog
         open={compAudioPromptOpen}
-        compositionCount={selectedCompositionCount}
+        compositionCount={Math.max(selectedCompositionCount, 1)}
         onChoose={handleCompAudioChoose}
         onClose={handleCompAudioClose}
       />

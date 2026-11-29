@@ -152,7 +152,15 @@ export function captionText(caption: {
   const words = (caption.children ?? []).filter((c) => c.type === "word") as unknown as {
     text: string;
   }[];
-  if (words.length > 0) return words.map((w) => w.text).join(" ");
+  if (words.length > 0) return words.map((w) => w.text).reduce((previous, next) => {
+    // Hyphenated words are not spaced.
+    if (next.startsWith('-')) {
+      return previous + next;
+    }
+
+    return previous + " " + next;
+  }, "");
+
   return caption.text ?? "";
 }
 

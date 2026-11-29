@@ -31,8 +31,11 @@ const rootStyle = (ctx: EditorCommandContext): CaptionSurfaceStyle =>
 const generate: EditorCommand = {
   id: "captions.generate",
   label: "CC",
-  title: "Generate captions for the selected clip / audio / composition",
+  title:
+    "Generate captions for the selected clip / audio / composition — or, with nothing selected, for the whole timeline",
   enabled: (ctx) =>
+    // Nothing selected = the root composition.
+    ctx.selection.length === 0 ||
     ctx.selection.some((key) => {
       if (!isRootChild(key)) return false;
       const type = ctx.node(key)?.type;
@@ -43,6 +46,14 @@ const generate: EditorCommand = {
     let doc = ctx.document;
     let made = 0;
     for (const t of transcripts) {
+      if (t.key === "") {
+        // The root composition: its captions go straight into it, placed by
+        // number in timeline time.
+        const captions = captionsFromTranscript(t.segments, { kind: "inside", anchorBase: t.anchorBase });
+        doc = ctx.tools.appendChildren(doc, "", captions as unknown as Child[]);
+        made += captions.length;
+        continue;
+      }
       const node = ctx.node(t.key);
       if (!node) continue;
       if (node.type === "composition") {

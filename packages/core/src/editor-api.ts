@@ -24,7 +24,7 @@ export interface TranscriptSegment {
 
 /** What transcribing one node produced. */
 export interface Transcript {
-  /** Path key of the transcribed node. */
+  /** Path key of the transcribed node (`""` = the root composition). */
   key: string;
   /** Add to a segment time to get the node's own source time (a clip's
    *  media time, a composition's inner-timeline time). */
@@ -89,9 +89,10 @@ export interface EditorServices {
     times: readonly number[],
     size: { width: number; height: number },
   ): Promise<Array<VideoFramePixels | null>>;
-  /** Transcribe the selected root-level clip / audio / composition nodes
-   *  through the editor's generator-server (or Seam Cloud) connection. The
-   *  editor shows its own progress and errors; the document is not touched —
+  /** Transcribe the selected root-level clip / audio / composition nodes —
+   *  or, when nothing is selected, the root composition itself (the whole
+   *  timeline; its transcript's `key` is `""`) — through the editor's
+   *  generator-server (or Seam Cloud) connection. The editor shows its own progress and errors; the document is not touched —
    *  the caller decides what the transcripts become. */
   transcribe(): Promise<Transcript[]>;
 }

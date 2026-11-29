@@ -70,11 +70,11 @@ describe("editor tools", () => {
 });
 
 describe("Captions commands", () => {
-  it("generate: enabled only for a root-level clip / audio / composition", () => {
+  it("generate: enabled for a root-level clip / audio / composition, or with nothing selected (the root)", () => {
     const d = doc([{ type: "rect", duration: 1 }, { type: "clip", source: "a.mp4", in: 0, out: 5 }]);
     expect(command("captions.generate").enabled!(context(d, ["children.0"]).ctx)).toBe(false);
     expect(command("captions.generate").enabled!(context(d, ["children.1"]).ctx)).toBe(true);
-    expect(command("captions.generate").enabled!(context(d, []).ctx)).toBe(false);
+    expect(command("captions.generate").enabled!(context(d, []).ctx)).toBe(true);
   });
 
   it("generate: a clip gets captions beside it, anchored to its source time (and an id)", async () => {
@@ -95,6 +95,18 @@ describe("Captions commands", () => {
     const inner = kids(state.doc)[0].children as (Child & Record<string, unknown>)[];
     expect(inner[1]).toMatchObject({ type: "caption", start: 1 });
     expect(seam.validate(state.doc).success).toBe(true);
+  });
+
+  it("generate: with nothing selected, the root gets the whole timeline's captions", async () => {
+    const d = doc([{ type: "clip", source: "a.mp4", in: 0, out: 20 }]);
+    const { ctx, state } = context(d, [], [{ key: "", anchorBase: 0, rate: 1, segments: SEG }]);
+    expect(command("captions.generate").enabled!(ctx)).toBe(true);
+    await command("captions.generate").run(ctx);
+    expect(kids(state.doc)).toHaveLength(2);
+    expect(kids(state.doc)[1]).toMatchObject({ type: "caption", start: 1 });
+    expect(seam.validate(state.doc).success).toBe(true);
+    // A selection of only nested / other nodes still offers nothing.
+    expect(command("captions.generate").enabled!(context(d, ["children.0.children.0"]).ctx)).toBe(false);
   });
 
   it("generate: an empty transcription says so and changes nothing", async () => {

@@ -136,7 +136,14 @@ export function deriveCues(captions: readonly CaptionCue[], style: CaptionSurfac
         // The first phrase starts with the caption; each runs until the next.
         start: i === 0 ? cue.start : words[0].start,
         end: i === groups.length - 1 ? cue.end : groups[i + 1][0].start,
-        text: words.map((w) => w.text).join(" "),
+        text: words.map((w) => w.text).reduce((previous, next) => {
+          // Hyphenated words are not spaced.
+          if (next.startsWith('-')) {
+            return previous + next;
+          }
+
+          return previous + " " + next;
+        }, ""),
         words,
       });
     });

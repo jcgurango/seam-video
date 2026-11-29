@@ -51,7 +51,8 @@ export interface TranscriptSegment {
 /** What transcribing one node produced — for whoever turns it into nodes
  *  (the Captions extension). */
 export interface TranscriptResult {
-  /** Index of the transcribed node among the root children. */
+  /** Index of the transcribed node among the root children, or
+   *  {@link ROOT_INDEX} for the root composition itself. */
   index: number;
   /** Add to a segment time to get the node's own source time (a clip's
    *  media time, a composition's inner-timeline time). */
@@ -65,7 +66,8 @@ export interface UseTranscribe {
   progress: TranscribeProgress | null;
   errors: string[];
   cancel: () => void;
-  /** Transcribe the selected root nodes WITHOUT touching the document:
+  /** Transcribe the selected root nodes — or, with none selected, the root
+   *  composition itself (the whole timeline) — WITHOUT touching the document:
    *  the segments per node, for an extension to write as it sees fit. */
   transcribe: (
     document: SeamFile,
@@ -83,6 +85,9 @@ interface Target {
   index: number;
   child: TargetChild;
 }
+
+/** `TranscriptResult.index` of the root composition (nothing selected). */
+export const ROOT_INDEX = -1;
 
 function isTranscribableTarget(c: Child): c is TargetChild {
   return c.type === "clip" || c.type === "audio" || c.type === "composition";
@@ -244,7 +249,12 @@ export function useTranscribe(opts: UseTranscribeOptions): UseTranscribe {
     ): Promise<TranscriptResult[]> => {
       cancelRef.current = false;
       setErrors([]);
-      const targets = selectionTargets(document, selectedIndices);
+      // Nothing selected = the root composition itself: the whole timeline's
+      // mix (index -1; its inner time is timeline time).
+      const targets: Target[] =
+        selectedIndices.length === 0
+          ? [{ index: ROOT_INDEX, child: document }]
+          : selectionTargets(document, selectedIndices);
       if (targets.length === 0) {
         setErrors(["Select a clip, audio, or composition to transcribe."]);
         return [];
@@ -255,7 +265,7 @@ export function useTranscribe(opts: UseTranscribeOptions): UseTranscribe {
       for (let i = 0; i < targets.length; i++) {
         if (cancelRef.current) break;
         const target = targets[i];
-        const labelBase = targetLabel(target.child, i);
+        const labelBase = target.index === ROOT_INDEX ? "the whole timeline" : targetLabel(target.child, i);
         const setPhase = (phase: "extract" | "upload") =>
           setProgress({ total: targets.length, current: i, phase, label: labelBase });
         setPhase("extract");
