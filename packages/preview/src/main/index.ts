@@ -1,10 +1,11 @@
 import { app, BrowserWindow, ipcMain, protocol } from "electron";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
-import { join, resolve, dirname } from "node:path";
+import { join, resolve, dirname, isAbsolute } from "node:path";
 import { watch } from "chokidar";
 import * as core from "@seam/core";
 import {
   createSeam,
+  loadNodeData,
   DEFAULT_CANVAS_HEIGHT,
   DEFAULT_CANVAS_WIDTH,
   resolveSpatial,
@@ -51,10 +52,22 @@ async function loadInstance(filePath: string, json: string): Promise<Loaded> {
   const bundles = await bundleProjectExtensions(filePath, entries, hostModuleNames(HOST_MODULES));
   const project = [];
   for (const bundle of bundles) project.push(await evaluateExtension(bundle));
+  const instance = createSeam([...bundledSeam.extensions, ...project]);
+  // Data files the document's nodes need loaded (a drawing's strokes). The
+  // parsed data rides to the window on the resolved nodes; the files are
+  // watched like the extension's own.
+  const base = dirname(filePath);
+  const dataFiles: string[] = [];
+  const { errors } = await loadNodeData(instance, JSON.parse(json), async (source) => {
+    const path = isAbsolute(source) ? source : resolve(base, source);
+    dataFiles.push(path);
+    return readFileSync(path, "utf-8");
+  });
+  for (const problem of errors) console.error(`seam: could not load ${problem}`);
   return {
-    seam: createSeam([...bundledSeam.extensions, ...project]),
+    seam: instance,
     extensions: bundles.map(({ entry, code }) => ({ entry, code })),
-    inputs: bundles.flatMap((b) => b.inputs),
+    inputs: [...bundles.flatMap((b) => b.inputs), ...dataFiles],
   };
 }
 

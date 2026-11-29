@@ -47,7 +47,18 @@ export function resizeChild(
   const arr = doc.children ?? [];
   const child = arr[index];
   if (!child) return doc;
-  const next = mutateChild(seam, child, side, deltaSec);
+  // A node whose length comes from its content (no authored `duration` —
+  // an extension type with a natural length) starts from what it resolves to.
+  const unsized =
+    (child as { duration?: number }).duration == null &&
+    child.type !== "clip" &&
+    child.type !== "audio" &&
+    child.type !== "composition";
+  const sized = unsized
+    ? ({ ...child, duration: outputLength(seam, doc, index) ?? 0 } as Child)
+    : child;
+  const next = mutateChild(seam, sized, side, deltaSec);
+  if (unsized && (next as { duration?: number }).duration === (sized as { duration?: number }).duration) return doc;
   if (next === child) return doc;
   const newArr = [...arr];
   newArr[index] = next;

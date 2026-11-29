@@ -28,6 +28,7 @@ import {
 } from "./compile.js";
 import { resolveComposition, type ResolveOptions } from "./layout/resolve.js";
 import type { Composition, SeamFile } from "./types.js";
+import { nodeDataKey } from "./node-data.js";
 import type { ResolvedTimeline } from "./resolved-types.js";
 
 export interface Seam {
@@ -56,6 +57,11 @@ export interface Seam {
   compileSeamFile(doc: SeamFile, options?: CompileOptions): CompileResult;
   /** Lay a compiled composition out in time. */
   resolveComposition(composition: Composition, options?: ResolveOptions): ResolvedTimeline;
+  /** Hand the instance a loaded node data file (`NodeTypeDef.data`): the
+   *  parsed content of `source` for nodes of `type`. Resolving afterwards
+   *  attaches it to those nodes. See `loadNodeData`. */
+  setNodeData(type: string, source: string, data: unknown): void;
+  hasNodeData(type: string, source: string): boolean;
 }
 
 export function createSeam(extensions: readonly SeamExtension[] = []): Seam {
@@ -76,5 +82,9 @@ export function createSeam(extensions: readonly SeamExtension[] = []): Seam {
       compileSeamFile(registry, doc, options),
     resolveComposition: (composition: Composition, options?: ResolveOptions) =>
       resolveComposition(registry, composition, options),
+    setNodeData: (type: string, source: string, data: unknown) => {
+      registry.nodeData.set(nodeDataKey(type, source), data);
+    },
+    hasNodeData: (type: string, source: string) => registry.nodeData.has(nodeDataKey(type, source)),
   });
 }

@@ -332,6 +332,24 @@ export interface NodeTypeDef {
    *  (validate / resolve) never load the rasterizer's dependencies. */
   readonly rasterizer?: (host: RasterHost) => NodeRasterizer;
   /**
+   * A data file the node needs LOADED before anything can be done with it
+   * (a drawing's strokes): `field` is the key of the node's field naming the
+   * file (declare that field `string` + `source: true`), `parse` turns the
+   * file's text into the value the hooks get. Hosts load it up front
+   * (`loadNodeData`) — hooks are synchronous and never read files. The
+   * parsed value rides on the resolved node as `data` (rasterizers read it
+   * there) and is handed to {@link NodeTypeDef.naturalDuration}.
+   */
+  readonly data?: { readonly field: string; parse(text: string): unknown };
+  /**
+   * Pure. The node's length when no `duration` is authored — a length that
+   * comes from its content, like a clip's. Declaring it makes `duration`
+   * optional. `data` is the node's loaded data file (undefined while it has
+   * not been loaded, or when the type declares none); return undefined when
+   * the length cannot be known yet (the node then has no length).
+   */
+  naturalDuration?(node: Record<string, unknown>, data: unknown): number | undefined;
+  /**
    * Pure. The words this node carries, in full — a caption's phrase, a text
    * node's text — or nothing when it says nothing. The ONE place a type
    * defines how its content reads as plain text: tools that describe a
@@ -461,6 +479,9 @@ export interface Registry {
   readonly nodeTypes: ReadonlyMap<string, RegisteredNodeType>;
   /** Contributed overlays, in registration order (= draw order, bottom first). */
   readonly overlays: readonly RegisteredOverlay[];
+  /** Loaded node data files (`NodeTypeDef.data`), by `"<type>\n<source>"`.
+   *  The one mutable part of an instance: hosts fill it as files load. */
+  readonly nodeData: Map<string, unknown>;
 }
 
 /** The node types core itself defines. */
@@ -627,6 +648,7 @@ export function buildRegistry(extensions: readonly SeamExtension[]): Registry {
 
   return Object.freeze({
     extensions: Object.freeze([...extensions]),
+    nodeData: new Map<string, unknown>(),
     fields: Object.freeze(fields),
     visualFieldKeys: Object.freeze(fields.filter((f) => f.nodes === "visual").map((f) => f.key)),
     compositionFieldKeys: Object.freeze(

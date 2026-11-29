@@ -3,6 +3,7 @@ import { Timeline, VideoCanvas, clearRasterErrors, subscribeRasterErrors, useTim
 import {
   DEFAULT_CANVAS_HEIGHT,
   DEFAULT_CANVAS_WIDTH,
+  loadNodeData,
   resolveSpatial,
 } from "@seam/core";
 import type {
@@ -376,8 +377,30 @@ function AppBody({
 
   // `rootTimeline` is the resolved root document; it drives the canvas in
   // normal editing and is where compile/resolve errors are published.
+  // Data files the document's nodes need loaded before they can be laid out
+  // or drawn (`NodeTypeDef.data` — a drawing's strokes). Loaded through the
+  // platform like any source; each arrival re-resolves the timelines.
+  const [dataEpoch, setDataEpoch] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    const base = filePath ? dirname(filePath) : "";
+    void loadNodeData(seam, document, async (source) => {
+      const res = await fetch(platform.resolveSource(source, base));
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.text();
+    }).then(({ loaded, errors: problems }) => {
+      if (cancelled) return;
+      if (loaded > 0) setDataEpoch((e) => e + 1);
+      if (problems.length > 0) setTranscribeNotice(problems.map((p) => `Could not load ${p}`));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [seam, document, filePath, platform]);
+
   const rootTimeline = useMemo<ResolvedTimeline | null>(() => {
     void mediaEpoch; // re-resolve when local media availability changes
+    void dataEpoch; // …and when a node data file has loaded
     try {
       const { doc: compiled, errors: compileErrors } = compileDocument(seam, document);
       setScriptError(
@@ -393,7 +416,7 @@ function AppBody({
       setErrors([String(err)]);
       return null;
     }
-  }, [document, mediaEpoch, seam]);
+  }, [document, mediaEpoch, dataEpoch, seam]);
 
   const playerTimeline = useMemo<ResolvedTimeline | null>(() => {
     if (activeDoc === document) return rootTimeline;
@@ -404,7 +427,7 @@ function AppBody({
       console.error("[App] playerTimeline resolve failed:", err, { activeDoc });
       return null;
     }
-  }, [activeDoc, document, rootTimeline, seam]);
+  }, [activeDoc, document, rootTimeline, seam, dataEpoch]);
 
   const editorTimeline = useMemo<ResolvedTimeline | null>(() => {
     try {
@@ -416,7 +439,7 @@ function AppBody({
       console.error("[App] editorTimeline resolve failed:", err, { activeDoc });
       return null;
     }
-  }, [activeDoc, seam]);
+  }, [activeDoc, seam, dataEpoch]);
 
   const updateTitle = useCallback(
     (fp: string | null) => {

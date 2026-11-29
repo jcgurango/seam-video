@@ -308,6 +308,9 @@ export interface ResolvedExtensionNode<T extends string = string> {
    *  it carries no spatial data and neither the spatial pass nor the render
    *  list touches it or its children. */
   nonVisual?: true;
+  /** The node's loaded data file, parsed (`NodeTypeDef.data`) — what its
+   *  rasterizer draws from. Absent until a host has loaded it. */
+  data?: unknown;
   /** Set when the node's inner canvas is measured by its rasterizer each
    *  frame (`NodeTypeDef.measured`) instead of coming from `contentWidth` /
    *  `contentHeight`: it has no meaningful baked rect or intrinsic size, and

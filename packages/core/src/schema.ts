@@ -450,7 +450,8 @@ export function buildSeamFileSchema(registry: Registry): z.ZodType<any> {
       const duration = z.number().positive();
       const node = z.object({
         type: z.literal(def.type),
-        duration: spanFromChildren ? duration.optional() : duration,
+        // Optional when the length can come from the children or the content.
+        duration: spanFromChildren || def.naturalDuration ? duration.optional() : duration,
         ...(def.children ? { children: z.array(childSchema).optional() } : {}),
         ...AnchorFieldsSchema,
         ...MetadataFieldsSchema,

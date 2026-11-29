@@ -13,6 +13,7 @@ import type {
   ResolvedLoop,
   SpatialInput,
 } from "../resolved-types.js";
+import { nodeDataKey } from "../node-data.js";
 import { applyOverflow } from "./overflow.js";
 import { applyUnderflow } from "./underflow.js";
 import { loopIterations, loopLocalTime } from "./loop.js";
@@ -31,6 +32,15 @@ import { asExtensionNode, extensionContentSpan, type ExtFields } from "../resolv
  * played at `speed`, ignoring `duration`. For the duration-only types this is
  * just `duration`.
  */
+/** The loaded data file of an extension node (see `NodeTypeDef.data`), or
+ *  undefined when its type declares none or it has not been loaded. */
+function nodeDataOf(registry: Registry, child: Child): unknown {
+  const def = registry.nodeTypes.get(child.type);
+  if (!def?.data) return undefined;
+  const source = (child as unknown as Record<string, unknown>)[def.data.field];
+  return typeof source === "string" ? registry.nodeData.get(nodeDataKey(child.type, source)) : undefined;
+}
+
 function naturalDuration(registry: Registry, child: Child): number {
   // An extension node shows for exactly its authored `duration` — or, for a
   // type that takes its span from its children, for their extent when no
@@ -39,9 +49,17 @@ function naturalDuration(registry: Registry, child: Child): number {
   if (extDef) {
     const node = child as unknown as { duration?: number; children?: Child[] };
     if (node.duration != null) return node.duration;
-    return extDef.span === "children"
-      ? placeChildren(registry, node.children ?? []).duration
-      : 0;
+    if (extDef.span === "children") return placeChildren(registry, node.children ?? []).duration;
+    // A length that comes from the content (a drawing's strokes): ask the
+    // type, with the node's loaded data file. Unknown yet → no length.
+    if (extDef.naturalDuration) {
+      const length = extDef.naturalDuration(
+        child as unknown as Record<string, unknown>,
+        nodeDataOf(registry, child),
+      );
+      return length != null && length > 0 ? length : 0;
+    }
+    return 0;
   }
   switch (child.type) {
     case "clip":
@@ -265,6 +283,10 @@ function resolveChild(
         ...(node.contentHeight != null ? { contentHeight: node.contentHeight } : {}),
         ...(spatialInput ? { spatialInput } : {}),
         ...spatialExtras(registry, node),
+        // Its loaded data file, for the hooks that draw / measure it.
+        ...(def.data && nodeDataOf(registry, node as unknown as Child) !== undefined
+          ? { data: nodeDataOf(registry, node as unknown as Child) }
+          : {}),
         // Its inner canvas is measured by its rasterizer, per frame.
         ...(def.measured?.(node as unknown as Record<string, unknown>) ? { measured: true as const } : {}),
       } as unknown as ResolvedChild,

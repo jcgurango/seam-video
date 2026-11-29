@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { createSeam } from "../seam.js";
 import { canvasNode } from "../canvas-node.js";
+import { loadNodeData, nodeDataRefs } from "../node-data.js";
 import { sampleVector } from "../animation/keyframes.js";
 import type { ColorStage, SeamExtension } from "../registry.js";
 import type { Composition } from "../types.js";
@@ -604,5 +605,61 @@ describe("vector fields", () => {
     expect(node.ext?.mix).toEqual(keyframes);
     expect(sampleVector(keyframes as never, 1, 2)).toEqual([2, 0, 0, 0, 1, 2]);
     expect(sampleVector(IDENTITY, 1, 2)).toBe(IDENTITY);
+  });
+});
+
+describe("node data files and content-derived lengths", () => {
+  // A stand-in: a `tape` node whose file says how long it is.
+  const tape: SeamExtension = {
+    name: "tape",
+    nodes: [
+      {
+        type: "tape",
+        draws: true,
+        data: { field: "source", parse: (text) => JSON.parse(text) },
+        fields: [
+          { key: "source", type: "string", source: true, required: true },
+          { key: "skip", type: "number", min: 0 },
+        ],
+        naturalDuration: (node, data) =>
+          data ? (data as { seconds: number }).seconds - ((node.skip as number | undefined) ?? 0) : undefined,
+      },
+    ],
+  };
+  const doc = (node: object) => ({ type: "composition", children: [{ type: "tape", source: "a.json", ...node }, { type: "rect", duration: 1 }] });
+  const span = (seam: ReturnType<typeof createSeam>, node: object) => {
+    const [a, b] = seam.resolveComposition(doc(node) as unknown as Composition).children;
+    return { end: a.timelineEnd, next: b.timelineStart, data: (a as { data?: unknown }).data };
+  };
+
+  it("makes `duration` optional, and takes the length from the loaded file", async () => {
+    const seam = createSeam([tape]);
+    expect(seam.validate(doc({})).success).toBe(true);
+    // Not loaded yet: no length, no data.
+    expect(span(seam, {})).toEqual({ end: 0, next: 0, data: undefined });
+
+    const read: string[] = [];
+    const result = await loadNodeData(seam, doc({}), async (source) => {
+      read.push(source);
+      return JSON.stringify({ seconds: 5 });
+    });
+    expect(result).toEqual({ loaded: 1, errors: [] });
+    expect(span(seam, {})).toEqual({ end: 5, next: 5, data: { seconds: 5 } });
+    expect(span(seam, { skip: 2 }).end).toBe(3);
+    // An authored duration wins; the data still rides along.
+    expect(span(seam, { duration: 8 })).toEqual({ end: 8, next: 8, data: { seconds: 5 } });
+    // Already held: not read again, unless asked.
+    await loadNodeData(seam, doc({}), async () => "{}");
+    expect(read).toEqual(["a.json"]);
+  });
+
+  it("reports a file that cannot be read or parsed without throwing", async () => {
+    const seam = createSeam([tape]);
+    const result = await loadNodeData(seam, doc({}), async () => "not json");
+    expect(result.loaded).toBe(0);
+    expect(result.errors[0]).toMatch(/^tape a\.json: /);
+    expect(nodeDataRefs(seam, { type: "composition", bin: [{ id: "b", children: [{ type: "tape", source: "x.json" }] }] })).toEqual([
+      { type: "tape", source: "x.json" },
+    ]);
   });
 });

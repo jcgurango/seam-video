@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { dirname, isAbsolute, resolve as resolvePath } from "node:path";
 import * as core from "@seam/core";
-import { createSeam, type Seam, type SeamExtension } from "@seam/core";
+import { createSeam, loadNodeData, type Seam, type SeamExtension } from "@seam/core";
 import { loadProjectExtensions, projectExtensionEntries } from "@seam/extension-loader/node";
 import { adjustments } from "@seam/extension-adjustments";
 // The render entry: Captions WITH its overlay renderer.
@@ -28,9 +30,11 @@ export const seam = createSeam(BUNDLED);
  * the decision to run it.
  */
 export async function seamFor(seamPath: string): Promise<Seam> {
+  let doc: unknown;
   let entries: string[];
   try {
-    entries = projectExtensionEntries(JSON.parse(readFileSync(seamPath, "utf-8")));
+    doc = JSON.parse(readFileSync(seamPath, "utf-8"));
+    entries = projectExtensionEntries(doc);
   } catch (err) {
     // Unreadable / invalid JSON: let the command report it through validation.
     if (err instanceof SyntaxError || (err as NodeJS.ErrnoException).code === "ENOENT") return seam;
@@ -41,5 +45,13 @@ export async function seamFor(seamPath: string): Promise<Seam> {
   const project = await loadProjectExtensions(seamPath, entries, {
     "@seam/core": core as unknown as Record<string, unknown>,
   });
-  return createSeam([...BUNDLED, ...project]);
+  const instance = createSeam([...BUNDLED, ...project]);
+  // Data files the document's nodes need loaded (a drawing's strokes),
+  // relative to the .seam like any source.
+  const base = dirname(resolvePath(seamPath));
+  const { errors } = await loadNodeData(instance, doc, async (source) =>
+    readFile(isAbsolute(source) ? source : resolvePath(base, source), "utf-8"),
+  );
+  for (const problem of errors) console.error(`seam: could not load ${problem}`);
+  return instance;
 }

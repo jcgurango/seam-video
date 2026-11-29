@@ -83,6 +83,7 @@ gained, and its status.
 | Project | Use case | Contract gained | Status |
 |---|---|---|---|
 | Dive2026 (`/Users/jc/Documents/Dive2026`) — `ext/dive-color` | Underwater colour correction: a per-node colour matrix, and a toolbar button that computes it for the selected clips from their frames (a port of dive-color-corrector, GPL-3.0 — keep it in the project) | `vector` field kind (fixed-length numbers, keyframeable, handed to colour stages as `prepare`'s third argument); `EditorServices.videoFrames(source, times, size)`; the toolbar wraps | built, awaiting JC's test |
+| seam-drawing (`Projects/Tooling/seam-drawing`, used by GabrielaMusical.v2) | Play a recorded drawing, stroke by stroke, inside a video; clip-like timing; per-stroke speed in the `.seam`. `drawing` node (recording or single stroke), `source` or inline `json`, clip-like in/out/speed, reverse, stills | `NodeTypeDef.data` + `loadNodeData` (node data files), `naturalDuration` (optional `duration`), resolved `data` | built, awaiting JC's test |
 
 ### 1. Adjustments — scope
 
@@ -292,70 +293,48 @@ Settled details:
 - Extension dependencies: Captions declares `requires: ["text"]` (built with
   the Text eviction).
 
-## Where we are (handoff, 2026-11-25)
+## Where we are (handoff, 2026-11-29)
 
-Committed by JC: everything through Text, `wrap: false`, `fitSelf` and the
-direction documents (`b898c5c Project-extensions preparation`).
-**Uncommitted in the working tree: Phase B, the project-extension system.**
+Phases A (evictions) and B (project-extension system) are done and
+committed. Phase C is under way: JC brings one use case at a time.
 
-What exists (see "Project extensions" in the contract):
+**Committed by JC up to `748818a The agentic update`:** the agent read side
+(CLI `outline` / `frames` / `validate` / `guide`, `docs/agents.md`), the
+`frames` / `render --width` layout fix, caption `speaker` in the outline and
+WebVTT, `joinWords` and `NodeTypeDef.text`.
 
-- `@seam/extension-loader` — reads a document's `extensions` list, bundles
-  each entry with esbuild, evaluates the bundle in Node or a browser.
-- The CLI builds a `Seam` instance per file (`seamFor`); `render`,
-  `resolve`, `flat` and `distill` use it.
-- The desktop editor builds one per PROJECT: Electron's main process
-  bundles and watches, the window evaluates and swaps the instance; the
-  player is rebuilt on the same playhead. A trust question on first load
-  (`SEAM_TRUST_PROJECT_EXTENSIONS=1` skips it — debugging / automation).
-- The preview app does the same for the file it was launched on.
-- A throwing `draw` is caught in the preview / editor (toast, node skipped)
-  and named in a render failure.
-- `canvasNode` in core: a self-drawing node type from one `draw` function.
-- `examples/project-extension/`: a demo project (one single-file extension,
-  one package-folder extension) and the authoring guide (`README.md`).
+**Uncommitted in the Seam repo right now** (JC commits himself):
+seam-drawing step 1's contract — node data files (`node-data.ts`,
+`NodeTypeDef.data`, `loadNodeData` in the CLI / preview / editor),
+`naturalDuration`, the editor's edge-drag fallback — plus these docs.
 
-Verified: unit tests (loader, `canvasNode`); a CLI render of the example;
-the Electron editor driven over the DevTools protocol (project loads, both
-extensions draw, New tile, live reload keeps the playhead, a throwing
-`draw` → toast, a build error → toast and the old version keeps running);
-the preview app (loads, live reload).
+**Uncommitted outside the repo:** `/Users/jc/Documents/Projects/Tooling/seam-drawing`
+(the `drawing` extension, `src/strokes.ts`, `example/`; that repo has no
+commits at all yet). Dive2026's `ext/dive-color` lives in a folder that is
+not a git repo.
 
-Known gaps, deliberately left for a use case to force:
+**Next, when JC asks:**
 
-- **Export Project / Save As do not carry extension folders.** The `.seam`
-  keeps its relative `extensions` paths; the folders are not copied.
-- **No type declarations for authors.** `import … from "@seam/core"` works
-  at run time (the host provides it), but an editor only gets types if the
-  project can see Seam's packages. Nothing is published yet.
-- **The trust question is a native `confirm`.** It blocks the window; an
-  in-app dialog is the better form.
-- **The web shell cannot load project extensions** (on hold anyway); it
-  says so.
-- **2D canvas only.** GPU access (three.js, shaders) is the expected first
-  contract extension.
-- **A dependency used by two project extensions is bundled twice**, and
-  Seam never runs `npm install` itself.
-- The standalone preview app does not surface draw errors on screen (console
-  only).
+1. **seam-drawing refinements**, as JC asks (the speed lane idea is
+   dropped; see the seam-drawing paragraph under node data files). Possible:
+   camera properties, the editor reloading a changed recording file.
+2. **Acting on a running editor** (agents): a local control endpoint in the
+   Electron main process + `seam editor …` CLI verbs — see `docs/agents.md`.
+3. JC still has to add `"extensions": ["../Tooling/seam-drawing"]` to
+   `GabrielaMusical.v2.seam` himself (I did not touch it).
 
-**First use-case project built (uncommitted): Dive2026's `ext/dive-color`**
-— see the Phase C table and "Vector fields and video frames". The analysis
-port was checked number for number against the Python original on eight
-frames (hue-shift path included); the button was run in the Electron
-editor; a keyframed matrix was rendered through the CLI. The original tool
-reads HLG footage without tone mapping, Seam analyses the converted frames,
-so results on iPhone HDR clips will not match the tool's own output file.
+**Known gaps** (unchanged unless a use case forces them): Export Project /
+Save As don't copy extension folders; no type declarations for extension
+authors; the trust prompt is a native `confirm`
+(`SEAM_TRUST_PROJECT_EXTENSIONS=1` skips it); colour stages of project
+extensions run after Adjustments; the editor has no hook-deps lint (every
+hook touching `seam` must list it — it changes per project); the web shell
+is on hold (`docs/platforms.md`); the renderer's `planned-source` test is
+load-sensitive.
 
-**Next:** JC tests it on the project, then brings the next use case. Add to the
-contract only what that use case needs, and record it in the Phase C table.
-
-Loose ends from earlier phases: fonts as a host service (my idea, noted by
-JC, not requested); a CLI command for `toSrt` / `toVtt`; converting the
-golden project's bin-entry transcript `data` nodes; Adjustments merging its
-fields into `VisualExtensionFields`; caption preset rename; the renderer's
-`planned-source` test is load-sensitive; the web shell needs catching up
-(`docs/platforms.md`).
+**Checking the desktop editor myself:** launch it with a remote-debugging
+port and drive it over the DevTools protocol (see CLAUDE.md, project
+extensions bullet). Clicks and evaluation work; pointer drags do not.
 
 **How JC wants this run:** one stage at a time, each green (build + tests),
 then stop and let him test and commit — he commits himself. Check the golden
@@ -848,6 +827,42 @@ A document's root may list extensions that live in the project's folder:
   `npm install` for an unresolved import); in the editor the previous
   instance keeps running. A rasterizer that throws is caught per node
   (`guardRaster` in the preview; a named error in the renderer).
+
+### Node data files and content-derived lengths (seam-drawing, step 1)
+
+- **`NodeTypeDef.data: { field, parse(text) }`** — a file the node needs
+  LOADED before its (synchronous) hooks can do anything. `field` names the
+  node's field holding the path (declare it `string` + `source: true`).
+- **Hosts load it**: `loadNodeData(seam, rawDoc, read)` reads every such
+  file a document refers to and stores the parsed value on the instance
+  (`seam.setNodeData` / `hasNodeData`; the registry's one mutable part).
+  CLI: in `seamFor`. Preview app: main process, the files are watched. Editor:
+  an effect in `App` (fetching through `platform.resolveSource`), which bumps
+  `dataEpoch` so the timelines re-resolve when a file arrives.
+- **The resolver** attaches the value to the resolved node as **`data`** —
+  rasterizers read it there (`canvasNode`'s `frame.node.data`).
+- **`NodeTypeDef.naturalDuration(node, data)`** — a length that comes from
+  the content. Declaring it makes `duration` optional; an authored one wins.
+  Unknown (not loaded) → no length.
+- The editor's edge-drag on a node with no authored `duration` starts from
+  its resolved length.
+
+**seam-drawing as it stands (reworked 2026-11-29 at JC's direction)** —
+`/Users/jc/Documents/Projects/Tooling/seam-drawing`, `extension/index.ts`;
+geometry + timing shared with the drawing app in `src/strokes.ts` (JC's
+recording format now has stroke ids, `start` modes and removals). ONE node
+type, **`drawing`**, whose content is a whole recording (a list) or a single
+stroke (an object), from exactly one of `source` (a JSON file) or `json` (the
+same JSON inline) — enforced in `validate`. It is timed like a
+clip, inside the extension: `in` / `out` over the content's own timeline,
+`speed`, optional `duration` (natural = |out − in| / speed; longer HOLDS the
+last frame, shorter cuts), a negative `speed` or `out < in` = backwards (either one; they never cancel), `out == in` = a still
+(needs `duration`). Editor hooks: `split`, `resize` (left edge moves `in`).
+Coordinates 1:1 on the inner canvas, 0,0 at the centre; transparent.
+Per-stroke changes and the speed lane are DROPPED — retiming one stroke means
+authoring it as its own single-stroke `drawing` node. Listed from another folder by relative path
+(`"extensions": [".."]` in its own example), perfect-freehand from ITS
+`node_modules`.
 
 ### Vector fields and video frames (Dive2026 / dive-color)
 
