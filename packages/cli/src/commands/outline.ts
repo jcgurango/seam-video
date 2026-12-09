@@ -168,7 +168,11 @@ export async function outlineCommand(file: string, options: OutlineOptions) {
     process.stdout.write(JSON.stringify(outline, null, 2) + "\n");
     return;
   }
+  printOutline(filePath, outline);
+}
 
+/** The outline as the compact table (`title`: the file it describes). */
+export function printOutline(filePath: string, outline: ReturnType<typeof outlineOf>) {
   const lines: string[] = [];
   lines.push(`# ${filePath}`);
   lines.push(`duration ${clock(outline.duration)} (${outline.duration}s) · canvas ${outline.width}×${outline.height}`);

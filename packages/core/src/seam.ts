@@ -62,6 +62,8 @@ export interface Seam {
    *  attaches it to those nodes. See `loadNodeData`. */
   setNodeData(type: string, source: string, data: unknown): void;
   hasNodeData(type: string, source: string): boolean;
+  /** The loaded data file of `source` for nodes of `type`, if any. */
+  getNodeData(type: string, source: string): unknown;
 }
 
 export function createSeam(extensions: readonly SeamExtension[] = []): Seam {
@@ -86,5 +88,6 @@ export function createSeam(extensions: readonly SeamExtension[] = []): Seam {
       registry.nodeData.set(nodeDataKey(type, source), data);
     },
     hasNodeData: (type: string, source: string) => registry.nodeData.has(nodeDataKey(type, source)),
+    getNodeData: (type: string, source: string) => registry.nodeData.get(nodeDataKey(type, source)),
   });
 }

@@ -84,6 +84,7 @@ gained, and its status.
 |---|---|---|---|
 | Dive2026 (`/Users/jc/Documents/Dive2026`) — `ext/dive-color` | Underwater colour correction: a per-node colour matrix, and a toolbar button that computes it for the selected clips from their frames (a port of dive-color-corrector, GPL-3.0 — keep it in the project) | `vector` field kind (fixed-length numbers, keyframeable, handed to colour stages as `prepare`'s third argument); `EditorServices.videoFrames(source, times, size)`; the toolbar wraps | built, awaiting JC's test |
 | seam-drawing (`Projects/Tooling/seam-drawing`, used by GabrielaMusical.v2) | Play a recorded drawing, stroke by stroke, inside a video; clip-like timing; per-stroke speed in the `.seam`. `drawing` node (recording or single stroke), `source` or inline `json`, clip-like in/out/speed, reverse, stills | `NodeTypeDef.data` + `loadNodeData` (node data files), `naturalDuration` (optional `duration`), resolved `data` | built, awaiting JC's test |
+| Surface (`Projects/Tooling/surface`, used by `2026-11-25 GymShopImprovements`; supersedes seam-drawing) | Show a Surface sketch through a camera (world offset + zoom, both keyframeable), dragged in as a file, with a viewport gizmo to pan / zoom it | `EditorExtension.gizmos` (+ `EditorGizmoProps`), `vector` Properties rows + `labels`, `seam.getNodeData`, global `Path2D` on the headless host | built, awaiting JC's test |
 
 ### 1. Adjustments — scope
 
@@ -315,11 +316,11 @@ not a git repo.
 
 **Next, when JC asks:**
 
-1. **seam-drawing refinements**, as JC asks (the speed lane idea is
-   dropped; see the seam-drawing paragraph under node data files). Possible:
-   camera properties, the editor reloading a changed recording file.
-2. **Acting on a running editor** (agents): a local control endpoint in the
-   Electron main process + `seam editor …` CLI verbs — see `docs/agents.md`.
+1. **Surface refinements**, as JC asks (see "Viewport gizmos and small
+   vectors"). seam-drawing is superseded.
+2. **Agents**: the live-editor endpoint, `seam editor …` and the skill are
+   built (`docs/agents.md`, step 2) and uncommitted. Further verbs as use
+   shows the need.
 3. JC still has to add `"extensions": ["../Tooling/seam-drawing"]` to
    `GabrielaMusical.v2.seam` himself (I did not touch it).
 
@@ -863,6 +864,70 @@ Per-stroke changes and the speed lane are DROPPED — retiming one stroke means
 authoring it as its own single-stroke `drawing` node. Listed from another folder by relative path
 (`"extensions": [".."]` in its own example), perfect-freehand from ITS
 `node_modules`.
+
+### Viewport gizmos and small vectors (Surface, 2026-12-08)
+
+Third Phase C use case: JC rebuilt his drawing tool as **Surface**
+(`/Users/jc/Documents/Projects/Tooling/surface`; iPad + pencil, a big canvas
+of strokes with stable ids, exported as JSON). The old `seam-drawing` /
+`drawing` node is superseded by it. First project:
+`/Users/jc/Documents/Projects/2026-11-25 GymShopImprovements`.
+
+- **`EditorExtension.gizmos: [{ id, label, glyph?, nodeType, component }]`**
+  — a tool in the preview viewport for the extension's own node type. While
+  exactly one node of `nodeType` is selected the preview's corner bar shows
+  a toggle; while on, the component is drawn over the video IN PLACE OF the
+  transform gizmo (`PreviewStage.tsx`; the choice sticks until switched
+  off, but resets when the project's extensions reload). Hosted by
+  `ExtensionGizmoHost.tsx`, which hands it `EditorGizmoProps`: `node`,
+  `target`, `data` (the node's loaded data file — `seam.getNodeData`),
+  `time`, `canvas` (inner canvas size, its four corners in overlay px,
+  `toInner(clientX, clientY)`), and `fields` (`get` = value at the playhead,
+  `editable`, `set(values, { coalesce })`). `fields` applies the editor's
+  keyframe rule so extensions don't re-implement it: a keyframed field
+  changes only while the playhead is on one of its keyframes, and that
+  keyframe is what changes.
+- **`VectorFieldSpec.labels`**, and a `vector` field of up to four numbers
+  now gets a Properties row (one number input per component, the diamond /
+  keyframe stack like any animatable row). Longer vectors still get none.
+- `LocatedNode.canvas` (inner canvas px of a composition or extension node).
+- The headless host makes **`Path2D` a global** (`canvasShim.ts`), so an
+  extension can build paths (also from SVG path data) the same way on both
+  hosts.
+
+The `surface` node (`extension/index.ts`, `view.ts`, `editor.tsx` in the
+Surface repo; exports `.` and `./editor` in its `package.json`): `source`
+(the exported sketch; a dropped `.json` becomes one — `import`), `duration`,
+`contentWidth` / `contentHeight`, **`worldOffset`** `[x, y]` (the world
+point at the CENTRE of the inner canvas; unset = the middle of the drawing;
+named so because `offset` is the placement field) and **`zoom`** (canvas px
+per world unit; keyframes tween geometrically). `glow` (px, default 12, 0 = none) /
+`glowColor` (default white): the finished layer's own shadow drawn behind
+it (`destination-over`), so it is one glow for the sketch, not per stroke. Drawn with Surface's own
+stroke model (`src/engine/geometry.ts`, clipper-lib from its
+`node_modules`), flip-book animations looping at the sketch's fps. Gizmo:
+drag = pan, wheel / pinch = zoom about the pointer, − / % / + / Fit.
+
+**Surface gestures (2026-12-08, second step).** "Gesture based" animation,
+like the builds of a slideshow: a **`gesture`** node type (`visual: false`;
+`gesture`: `appear` (there from the gesture's start; its length means
+nothing) | `draw-in-sequential` | `draw-in-parallel` | `play-once`,
+`targets`: sketch item ids, `duration`) that lives in a surface node's
+`children` (`children: ["gesture"]`), so gestures expand on the timeline and
+are placed / retimed / offset by the ordinary run rules. The surface node's
+draw reads its resolved children (`extension/gestures.ts` `planGestures`):
+with no gestures the whole sketch shows; with any, ONLY items a gesture
+names are drawn; an item with a draw-in is hidden before it, drawn during it (strokes revealed
+by path length — the format has no per-stroke timing; `partial.ts`), there
+after; sequential = the SKETCH's stroke order, equal share each; an
+animation's first frame is what gets drawn and it boils from the draw-in's
+end; an animation with a play-once is hidden until it (unless a draw-in brought
+it on earlier), plays through once over the gesture, holds its last frame. Authoring: the **Gestures** view
+(`extension/GesturesView.tsx`, toolbar button enabled for exactly one
+selected surface node) — Surface's own `DrawingEngine` in its select tool as
+the canvas, a button per gesture, the build order as a list; previewed live,
+one undo step on Done. Contract additions for it: `canvasNode` accepts
+`children`; `EditorView.layout: "wide"` (the view takes most of the window).
 
 ### Vector fields and video frames (Dive2026 / dive-color)
 

@@ -22,6 +22,18 @@ import { outlineCommand } from "./commands/outline.js";
 import { framesCommand } from "./commands/frames.js";
 import { validateCommand } from "./commands/validate.js";
 import { GUIDE } from "./guide.js";
+import { skillCommand } from "./skill.js";
+import {
+  editorCall,
+  editorGet,
+  editorOpen,
+  editorOutline,
+  editorScreenshot,
+  editorSeek,
+  editorSelect,
+  editorSet,
+  editorStatus,
+} from "./commands/editor.js";
 
 const program = new Command();
 
@@ -137,6 +149,68 @@ program
   .action(() => {
     process.stdout.write(GUIDE);
   });
+
+// ── The running editor ─────────────────────────────────────────────
+const editor = program
+  .command("editor")
+  .description(
+    "Act on a RUNNING Seam editor: read its live document, change it (validated, one undo step each), move the playhead and the selection. Every verb takes --file <path.seam> to pick an editor when several are open.",
+  );
+const withFile = (cmd: Command) => cmd.option("--file <path>", "The editor that has this .seam open");
+// These verbs talk to a person's running app: a refusal is an answer, not a
+// crash, so it prints as its message, without a stack.
+const answer =
+  <A extends unknown[]>(run: (...args: A) => Promise<void>) =>
+  async (...args: A) => {
+    try {
+      await run(...args);
+    } catch (err) {
+      console.error(`seam editor: ${err instanceof Error ? err.message : String(err)}`);
+      process.exit(1);
+    }
+  };
+
+withFile(editor.command("status"))
+  .description("The open file, playhead, selection and any problems the editor shows")
+  .action(answer(editorStatus));
+withFile(editor.command("outline"))
+  .description("`seam outline` of the editor's LIVE document (unsaved edits included)")
+  .option("--json", "Emit JSON instead of the table")
+  .option("--depth <n>", "Levels of nested compositions to list (default 2)")
+  .action(answer(editorOutline));
+withFile(editor.command("get [path]"))
+  .description('Print the live document, or the node at a path ("children.3")')
+  .option("-o, --output <file>", "Write to a file instead of stdout")
+  .action(answer(editorGet));
+withFile(editor.command("set <path> [json]"))
+  .description(
+    'Replace the node at a path — or the whole document with path "." — as ONE undo step. JSON literally, as @file, or - for stdin. Refused (nothing changes) when the result does not validate or resolve.',
+  )
+  .option("--select", "Select the node afterwards")
+  .action(answer(editorSet));
+withFile(editor.command("select [paths...]"))
+  .description("Select nodes by path (none = clear). The first is the primary")
+  .action(answer(editorSelect));
+withFile(editor.command("seek <seconds>")).description("Move the playhead").action(answer(editorSeek));
+withFile(editor.command("play")).description("Start playback").action(answer(editorCall("play")));
+withFile(editor.command("pause")).description("Pause playback").action(answer(editorCall("pause")));
+withFile(editor.command("undo")).description("Undo the last edit").action(answer(editorCall("undo")));
+withFile(editor.command("redo")).description("Redo").action(answer(editorCall("redo")));
+withFile(editor.command("save")).description("Save the document to its file").action(answer(editorCall("save")));
+withFile(editor.command("open <file>"))
+  .description("Open a .seam in the editor (replaces the open document — unsaved edits in it are lost)")
+  .action(answer(editorOpen));
+withFile(editor.command("screenshot"))
+  .description("A PNG of the editor window as it is now (preview, timeline, panels)")
+  .option("-o, --output <file>", "Where to write it", "seam-editor.png")
+  .action(answer(editorScreenshot));
+
+program
+  .command("skill")
+  .description("Print the Claude Code skill for Seam, or install it with --install")
+  .option("--install", "Write it to ~/.claude/skills/seam/SKILL.md")
+  .option("--project", "With --install: write to ./.claude/skills/seam/SKILL.md instead")
+  .action(skillCommand);
 
 // parseAsync (not parse) so async command actions are awaited and their
 // rejections surface here with full detail, rather than becoming an unhandled

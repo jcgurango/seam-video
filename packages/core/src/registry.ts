@@ -138,6 +138,9 @@ export interface VectorFieldSpec extends FieldBase {
   /** How many numbers. */
   readonly length: number;
   readonly default?: readonly number[];
+  /** A name per component (`["X", "Y"]`). A vector of up to four numbers
+   *  gets a Properties row with one input each; longer ones get none. */
+  readonly labels?: readonly string[];
 }
 
 export type FieldSpec =

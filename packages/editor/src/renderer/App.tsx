@@ -41,6 +41,7 @@ import TranscribeProgressOverlay from "./TranscribeProgressOverlay.js";
 import ExportProgressOverlay from "./ExportProgressOverlay.js";
 import { compileDocument } from "./compile.js";
 import ExtensionViewHost from "./ExtensionViewHost.js";
+import AgentBridge from "./AgentBridge.js";
 import { grabVideoFrames } from "./videoFrames.js";
 import {
   entriesOf,
@@ -1094,6 +1095,13 @@ function AppBody({
     () => editorExtensions.flatMap((ext) => ext.commands ?? []),
     [editorExtensions],
   );
+  // Undo / redo for the agent endpoint: says whether there was a step.
+  const agentUndo = useEvent(() => (history.canUndo ? (handleUndo(), true) : false));
+  const agentRedo = useEvent(() => (history.canRedo ? (handleRedo(), true) : false));
+  const extensionGizmos = useMemo(
+    () => editorExtensions.flatMap((ext) => ext.gizmos ?? []),
+    [editorExtensions],
+  );
   const commandContext = useMemo<EditorCommandContext>(
     () => ({
       seam,
@@ -1244,6 +1252,20 @@ function AppBody({
         initialTime={playheadMemo.current}
       >
         <PlayheadMemo store={playheadMemo} />
+        <AgentBridge
+          platform={platform}
+          seam={seam}
+          document={document}
+          filePath={filePath}
+          selection={selection}
+          errors={errors}
+          edit={editDocument}
+          select={setSelection}
+          save={handleSave}
+          open={openFromJson}
+          undo={agentUndo}
+          redo={agentRedo}
+        />
         <div
           style={{
             display: "flex",
@@ -1259,7 +1281,9 @@ function AppBody({
               view (e.g. the Captions CC cut) while one is open. */}
           <div
             style={{
-              flex: "1 1 0",
+              // A view that asks for it is the workspace: it takes most of
+              // the window.
+              flex: extView?.view.layout === "wide" ? "4 1 0" : "1 1 0",
               minWidth: 0,
               display: "flex",
               borderRight: "1px solid #333",
@@ -1318,6 +1342,7 @@ function AppBody({
               selection={selection}
               timeline={editorTimeline}
               history={history}
+              gizmos={extensionGizmos}
             />
             <ControlsBar
               document={document}

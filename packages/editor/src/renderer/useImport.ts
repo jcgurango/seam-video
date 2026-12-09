@@ -143,7 +143,14 @@ export async function buildItemsFromFiles(
   baseDir: string | null,
 ): Promise<Child[]> {
   const classified = Array.from(fileList)
-    .map((file) => ({ file, kind: classifyMediaFile(file) }))
+    // Core media by name / MIME; otherwise any file an installed extension
+    // node type imports (`NodeTypeDef.import` — a project extension's too).
+    // Those travel as kind "pmtiles", which here only means "the node comes
+    // from the extension that imports this file".
+    .map((file) => ({
+      file,
+      kind: classifyMediaFile(file) ?? (importerFor(seam, file.name) ? ("pmtiles" as MediaKind) : null),
+    }))
     .filter((e): e is { file: File; kind: MediaKind } => e.kind !== null);
   if (classified.length === 0) return [];
 

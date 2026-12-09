@@ -52,6 +52,8 @@ export type PropKind =
   | "enum"
   /** `true` / `false`. */
   | "boolean"
+  /** A short list of numbers (an extension's `vector` field): one input each. */
+  | "vector"
   /** `Inset`: per-edge `Length`s (top / right / bottom / left), authored in
    *  the padding shorthand. */
   | "inset"
@@ -99,6 +101,9 @@ export interface PropDef {
   /** `number` only: the field's own keyframe interpolation, when it isn't
    *  linear (a map's zoom tweens in scale space). */
   sample?: (value: unknown, t: number, duration: number) => number;
+  /** `vector` only: how many numbers, a name for each, and what an omitted
+   *  key evaluates to. */
+  vector?: { length: number; labels?: readonly string[]; default?: readonly number[] };
   options?: readonly string[];
   /** Short help shown as the row's tooltip. */
   hint?: string;
@@ -514,8 +519,16 @@ function propFromField(f: FieldSpec): PropDef | null {
         ...(f.default != null ? { placeholder: f.default } : {}),
         ...(f.percentDefault != null ? { percentDefault: f.percentDefault } : {}),
       };
-    case "custom":
     case "vector":
+      // A few numbers (a coordinate) get an input each; a long one (a
+      // colour matrix) is not something to type in.
+      if (f.length > 4) return null;
+      return {
+        ...base,
+        kind: "vector",
+        vector: { length: f.length, ...(f.labels ? { labels: f.labels } : {}), ...(f.default ? { default: f.default } : {}) },
+      };
+    case "custom":
       // Structured values get no generated row (an extension may bring its
       // own Properties section).
       return null;

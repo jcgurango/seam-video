@@ -9,7 +9,7 @@
 //
 // Idempotent: callable from any entry point that needs text rasterization.
 
-import { createCanvas } from "@napi-rs/canvas";
+import { createCanvas, Path2D } from "@napi-rs/canvas";
 import { installFonts } from "./fonts.js";
 
 let installed = false;
@@ -18,6 +18,11 @@ export function installCanvasShim(): void {
   if (installed) return;
   installed = true;
   installFonts();
+  // `Path2D` is a global wherever a canvas is: extension node types build
+  // paths with it (and from SVG path data) the same way on both hosts.
+  if (typeof (globalThis as { Path2D?: unknown }).Path2D === "undefined") {
+    (globalThis as { Path2D?: unknown }).Path2D = Path2D;
+  }
   if (typeof (globalThis as { OffscreenCanvas?: unknown }).OffscreenCanvas === "undefined") {
     // Pretext only calls `new OffscreenCanvas(w, h).getContext('2d')` and
     // then `measureText`. @napi-rs/canvas's `Canvas` exposes a

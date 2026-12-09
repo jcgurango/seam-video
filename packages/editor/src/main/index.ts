@@ -9,7 +9,10 @@ import {
   type HostModuleNames,
 } from "@seam/extension-loader/node";
 
+import { startAgentBridge, type AgentBridge } from "./agentBridge.js";
+
 let mainWindow: BrowserWindow | null = null;
+let agentBridge: AgentBridge | null = null;
 
 function buildMenu() {
   const isMac = process.platform === "darwin";
@@ -162,6 +165,8 @@ app.whenReady().then(() => {
 
   buildMenu();
   createWindow();
+  // The local control endpoint agents reach through `seam editor …`.
+  agentBridge = startAgentBridge(() => mainWindow);
 
   // ── IPC: file I/O ────────────────────────────────────────────────
 
@@ -343,6 +348,8 @@ app.whenReady().then(() => {
     }
   });
 });
+
+app.on("will-quit", () => agentBridge?.close());
 
 app.on("window-all-closed", () => {
   app.quit();

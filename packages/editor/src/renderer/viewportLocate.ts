@@ -153,6 +153,9 @@ export interface LocatedNode {
   rotation: number;
   /** Compositions only. */
   inner?: LocatedInner;
+  /** The inner canvas (px) of a composition or an extension node — what is
+   *  stretched over `box`. */
+  canvas?: { width: number; height: number };
 }
 
 /** Measures the inner canvas of an authored node whose type sizes itself
@@ -292,6 +295,8 @@ function placeNode(
     rotation,
   };
 
+  if (innerW > 0 && innerH > 0) placed.canvas = { width: innerW, height: innerH };
+
   if (node.type === "composition" && innerW > 0 && innerH > 0) {
     // The visible window (inset) is what the inner canvas's `sourceRect`
     // fills; without an inset that's the whole content box.
@@ -389,6 +394,7 @@ export function locateNode(
         pivot: placed.pivot,
         rotation: placed.rotation,
         ...(placed.inner ? { inner: placed.inner } : {}),
+        ...(placed.canvas ? { canvas: placed.canvas } : {}),
       };
     }
 

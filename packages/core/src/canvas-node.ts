@@ -37,7 +37,10 @@ export interface CanvasFrame {
 }
 
 export interface CanvasNodeOptions
-  extends Omit<NodeTypeDef, "draws" | "rasterizer" | "children" | "visual" | "createAnchors" | "span"> {
+  extends Omit<NodeTypeDef, "draws" | "rasterizer" | "visual" | "createAnchors" | "span"> {
+  // `children` may be given: the node then holds child nodes (placed in its
+  // own time, like any container's) that `draw` can read off `frame.node`
+  // — resolved, so each carries `timelineStart` / `timelineEnd`.
   /** Draw the frame. The context is a standard 2D canvas context, cleared
    *  (transparent) before every call and saved / restored around it. */
   draw(ctx: CanvasRenderingContext2D, frame: CanvasFrame): void;

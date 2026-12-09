@@ -28,16 +28,50 @@ Conventions the guide teaches: footage notes live in `metadata`
 Not needed from Seam for "put all my selects on the timeline with the tags
 intact": that is a script the agent writes (the format is plain JSON).
 
+## Step 2 (built 2026-11-29): acting on a running editor
+
+**The endpoint.** The Electron editor's main process
+(`packages/editor/src/main/agentBridge.ts`) listens on loopback, on a port
+the OS picks, guarded by a random token; both go in
+`~/.seam/editors/<pid>.json` (user-only), removed on quit. One call per
+request: `POST /rpc { method, params }` → `{ result }` or `{ error }`.
+Requests carrying an `Origin` (a web page) or a wrong token get 403. Calls are
+relayed over IPC (`agent-request` / `agent-response`) to the window, where
+`AgentBridge.tsx` (mounted inside `<Timeline>`; `Platform.agent`, desktop
+only) answers from the editor's own state. `screenshot` is answered by the
+main process (`capturePage`, with background throttling lifted for the
+capture — a covered window otherwise returns a stale picture).
+
+**The client** is the CLI (`packages/cli/src/commands/editor.ts`): it finds
+running editors from those files (dead ones are cleaned up), and picks the
+only one, or the one with `--file <path.seam>` open.
+
+| Verb | Does |
+|---|---|
+| `seam editor status` | Open file, playhead, duration, playing, selection, problems shown |
+| `seam editor outline [--json] [--depth N]` | `seam outline` of the LIVE document (unsaved edits included) |
+| `seam editor get [path] [-o file]` | The live document, or the node at a path |
+| `seam editor set <path> <json \| @file \| ->` | Replace that node (`.` = the whole document). Validated AND resolved first — refused with the reasons, nothing changed, otherwise ONE undo step. `--select` selects it |
+| `seam editor select [paths…]` / `seek <s>` / `play` / `pause` | Selection and transport |
+| `seam editor undo` / `redo` / `save` | `save` refuses on a never-saved document |
+| `seam editor open <file>` | Open another `.seam` (no unsaved-changes guard) |
+| `seam editor screenshot [-o file.png]` | The editor window as it is now |
+
+Deliberately small: structural edits (insert / remove / reorder) are a
+`get` → change → `set` of the container or the document. No MCP server; it
+would only wrap this endpoint.
+
+**The skill.** `seam skill` prints a Claude Code skill (`packages/cli/src/skill.ts`),
+`seam skill --install` writes it to `~/.claude/skills/seam/SKILL.md`
+(`--project` → `./.claude/skills/…`). It is a pointer, not a reference: it
+makes an agent reach for `seam guide` (which gained a "The running editor"
+section) and states the loop and the rules (act on the editor when the
+project is open there; never save or overwrite unasked).
+
 ## Later steps (not built)
 
-1. **Acting on a running editor.** JC wants onward passes to happen in the
-   live editor. Agreed shape: the editor exposes a LOCAL control endpoint
-   (Electron main listens on loopback, a random port, with a token in a
-   user-only file; requests are relayed to the window, which already has most
-   of the API in the extension command context: document, selection, edit as
-   one undo step, the player). The client is the CLI (`seam editor …`), taught
-   by the guide / a skill. An MCP server can wrap the same endpoint later if a
-   client without a shell needs it — it is packaging, not a different design.
+1. **An editor that notices outside file changes** (today: agents must go
+   through the endpoint when the project is open).
 2. **Tags visible in the editor** (on blocks, or a filter) — shelved by JC.
 3. **Stable ids** on nodes, once an agent edits a cut in place over several
    passes (paths are positions and shift).

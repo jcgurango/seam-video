@@ -4,6 +4,9 @@ import type { GizmoSurface, VideoCanvasView } from "@seam/preview";
 import type { ResolvedTimeline, SeamFile } from "@seam/core";
 import type { History } from "./useHistory.js";
 import TransformGizmo from "./TransformGizmo.js";
+import ExtensionGizmoHost from "./ExtensionGizmoHost.js";
+import { getNodeAtPath, parsePath } from "./nodePath.js";
+import type { EditorGizmo } from "@seam/core";
 import { Scan, ZoomIn, Maximize, Minimize2, Play, Pause } from "lucide-react";
 import { isTypingInEditableSurface } from "./keyboardGuards.js";
 
@@ -18,6 +21,8 @@ interface PreviewStageProps {
   /** The editor timeline (scripts off, root `uncropped`). */
   timeline?: ResolvedTimeline | null;
   history?: History<SeamFile>;
+  /** Viewport gizmos the installed extensions bring for their node types. */
+  gizmos?: readonly EditorGizmo[];
 }
 
 /**
@@ -40,8 +45,10 @@ export default function PreviewStage({
   selection,
   timeline,
   history,
+  gizmos,
 }: PreviewStageProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [activeGizmoId, setActiveGizmoId] = useState<string | null>(null);
   const [mode, setMode] = useState<"fit" | "zoom">("fit");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [scale, setScale] = useState(1);
@@ -93,8 +100,29 @@ export default function PreviewStage({
     !isFullscreen && doc && timeline && history && selection?.length === 1
       ? selection[0]
       : null;
+  // Extension gizmos for the selected node's type. One the user switched on
+  // stays on (for any node it applies to) until switched off.
+  const selectedType =
+    gizmoKey != null && doc
+      ? (getNodeAtPath(doc, parsePath(gizmoKey)) as { type?: string } | null | undefined)?.type
+      : undefined;
+  const applicable = selectedType ? (gizmos ?? []).filter((g) => g.nodeType === selectedType) : [];
+  const activeGizmo = applicable.find((g) => g.id === activeGizmoId) ?? null;
   const overlay =
-    gizmoKey != null && doc && timeline && history
+    gizmoKey != null && doc && timeline && history && activeGizmo
+      ? (surface: GizmoSurface) => (
+          <ExtensionGizmoHost
+            gizmo={activeGizmo}
+            surface={surface}
+            canvasWidth={contentWidth}
+            canvasHeight={contentHeight}
+            document={doc}
+            selectedKey={gizmoKey}
+            timeline={timeline}
+            history={history}
+          />
+        )
+      : gizmoKey != null && doc && timeline && history
       ? (surface: GizmoSurface) => (
           <TransformGizmo
             surface={surface}
@@ -155,6 +183,18 @@ export default function PreviewStage({
           </IconButton>
         ) : (
           <>
+            {applicable.map((g) => (
+              <IconButton
+                key={g.id}
+                label={g.label}
+                active={g.id === activeGizmoId}
+                onClick={() => setActiveGizmoId((cur) => (cur === g.id ? null : g.id))}
+              >
+                <span style={{ fontSize: 13, lineHeight: "15px", minWidth: 15, textAlign: "center" }}>
+                  {g.glyph ?? g.label.slice(0, 1)}
+                </span>
+              </IconButton>
+            ))}
             {mode === "zoom" && (
               <button
                 onClick={() => setResetSignal((s) => s + 1)}

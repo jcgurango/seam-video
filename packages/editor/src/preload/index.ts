@@ -49,6 +49,15 @@ contextBridge.exposeInMainWorld("seamApi", {
     return () => ipcRenderer.removeListener("project-extensions-changed", handler);
   },
 
+  // Agent control endpoint (relayed from the main process)
+  onAgentRequest: (cb: (id: number, method: string, params: unknown) => void) => {
+    const handler = (_evt: unknown, id: number, method: string, params: unknown) => cb(id, method, params);
+    ipcRenderer.on("agent-request", handler);
+    return () => ipcRenderer.removeListener("agent-request", handler);
+  },
+  agentRespond: (id: number, reply: { result?: unknown; error?: string }) =>
+    ipcRenderer.send("agent-response", id, reply),
+
   // Utilities
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
 

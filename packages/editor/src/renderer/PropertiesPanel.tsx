@@ -407,6 +407,9 @@ function defaultValueFor(def: PropDef): unknown {
     case "backgroundColor":
       return "transparent";
     default:
+      if (def.kind === "vector") {
+        return [...(def.vector?.default ?? new Array<number>(def.vector?.length ?? 0).fill(0))];
+      }
       return def.kind === "number" ? def.default ?? 0 : "";
   }
 }
@@ -616,6 +619,30 @@ function ValueControl({ def, value, mixed, slider, onChange, onAxis, onLength }:
               {coord(c.x, "X", c.homeX)}
               {coord(c.y, "Y", c.homeY)}
             </React.Fragment>
+          ))}
+        </div>
+      );
+    }
+    case "vector": {
+      const spec = def.vector ?? { length: 0 };
+      const current = mixed || !Array.isArray(value) ? undefined : (value as number[]);
+      const fallback = spec.default ?? new Array<number>(spec.length).fill(0);
+      return (
+        <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+          {Array.from({ length: spec.length }, (_, i) => (
+            <div key={i} style={{ display: "flex", alignItems: "center", gap: 4 }}>
+              <span style={{ width: 10, color: "#777", fontSize: 10 }}>{spec.labels?.[i] ?? i + 1}</span>
+              <NumberInput
+                value={current?.[i]}
+                placeholder={mixed ? MIXED : spec.default ? String(spec.default[i]) : ""}
+                onCommit={(n) => {
+                  // Typing one component authors the whole value.
+                  const next = [...(current ?? fallback)];
+                  next[i] = n ?? fallback[i] ?? 0;
+                  onChange(next);
+                }}
+              />
+            </div>
           ))}
         </div>
       );

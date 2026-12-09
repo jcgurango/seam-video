@@ -13,6 +13,7 @@ import {
   resolveTimeExpr,
   sampleColor,
   sampleNumber,
+  sampleVector,
   sampleVolume,
 } from "@seam/core";
 import type {
@@ -268,6 +269,8 @@ export function interpolatedValue(
             : sampleNumber(kfs as Keyframed<number>, t, duration),
           4,
         );
+      case "vector":
+        return sampleVector(kfs as Keyframed<readonly number[]>, t, duration).map((n) => round(n, 4));
       case "scalar":
         // A decibel string blends as linear gain.
         return a === b ? a : round(sampleVolume(kfs as Keyframed<number | string>, t, duration), 4);

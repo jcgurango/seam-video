@@ -23,6 +23,7 @@ contact sheets, review pages) is yours to build around it.
     seam render <file> [-o out.mp4]            the final video
     seam resolve <file>                        the fully resolved timeline as JSON (large)
     seam flat <file>                           every media leaf with absolute start/end
+    seam editor <verb>                         act on the RUNNING editor (see "The running editor")
     seam guide                                 this text
 
 Start with \`seam outline\`. Use its times to decide which frames are worth
@@ -103,10 +104,36 @@ no "@", not a number).
 - Build a new cut as a NEW \`.seam\` beside the original (for example
   \`Trip.selects.seam\`) rather than overwriting someone's edit.
 - Copy nodes whole when reusing them, including \`metadata\`.
-- If the editor has the file open, it does not yet notice outside changes:
-  tell the user to reopen it, and do not write to a file they have unsaved
-  edits in.
+- If the editor has the file open, it does not notice outside changes. Do
+  not write to that file: work through the running editor instead (below).
 - Then \`seam validate\`, and \`seam frames\` to look at the result.
+
+## The running editor
+
+When the user has the project open in the Seam editor, act on the editor, not
+on the file: the user sees each change happen and can undo it.
+
+    seam editor status                    # open file, playhead, selection, problems
+    seam editor outline                   # the outline of the LIVE document (unsaved edits included)
+    seam editor get [path]                # the live document, or one node: seam editor get children.3
+    seam editor set <path> <json>         # replace that node; one undo step
+    seam editor set . @new.json           # replace the whole document (JSON: literal, @file, or - for stdin)
+    seam editor select <path...>          # select nodes (shows the user what you mean)
+    seam editor seek <seconds>            # move the playhead (shows the user where)
+    seam editor screenshot -o shot.png    # the editor window as it is now
+    seam editor undo | redo | save | play | pause
+    seam editor open <file.seam>          # open another project (unsaved edits in the open one are lost)
+
+- A \`set\` that does not validate or resolve is refused and changes nothing;
+  the message says why.
+- Structural changes (insert, remove, reorder) are a whole-document or
+  whole-container \`set\`: \`get\` it, change it, \`set\` it back. Re-read the
+  outline afterwards: paths shift.
+- The user may be editing at the same time. Read just before you write, and
+  keep each \`set\` as small as the change.
+- Do not \`save\` unless asked: saving is the user's decision. \`seam frames\`
+  and \`seam render\` read the FILE, so they show the last saved state.
+- Several editors open: add \`--file <path.seam>\` to any verb.
 
 ## Project extensions
 

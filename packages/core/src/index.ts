@@ -18,6 +18,9 @@ export type {
   EditorStorage,
   EditorPropertyProps,
   EditorPropertyEditor,
+  EditorGizmo,
+  EditorGizmoProps,
+  GizmoPoint,
   Transcript,
   TranscriptSegment,
 } from "./editor-api.js";

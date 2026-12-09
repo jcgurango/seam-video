@@ -44,6 +44,8 @@ interface ElectronSeamApi {
   unwatchProjectExtensions: () => Promise<void>;
   trustProjectExtensions: () => Promise<boolean>;
   onProjectExtensionsChanged: (cb: () => void) => () => void;
+  onAgentRequest: (cb: (id: number, method: string, params: unknown) => void) => () => void;
+  agentRespond: (id: number, reply: { result?: unknown; error?: string }) => void;
 }
 
 declare global {
@@ -81,6 +83,23 @@ export class ElectronPlatform implements Platform {
     onChanged: (cb) => window.seamApi.onProjectExtensionsChanged(cb),
     stopWatching: () => void window.seamApi.unwatchProjectExtensions(),
     trustAll: () => window.seamApi.trustProjectExtensions(),
+  };
+
+  readonly agent: NonNullable<Platform["agent"]> = {
+    onRequest: (handler) =>
+      window.seamApi.onAgentRequest((id, method, params) => {
+        Promise.resolve()
+          .then(() => handler(method, params))
+          .then(
+            (result) => window.seamApi.agentRespond(id, { result }),
+            (err) => window.seamApi.agentRespond(id, { error: err instanceof Error ? err.message : String(err) }),
+          );
+      }),
+    readProject: async (filePath) => {
+      const res = await window.seamApi.readFile(filePath);
+      if ("error" in res) throw new Error(res.error);
+      return res.json;
+    },
   };
 
   getInitial() {

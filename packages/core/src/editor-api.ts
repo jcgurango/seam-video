@@ -175,6 +175,10 @@ export interface EditorView {
   readonly title: string;
   /** Whether it can open on the current selection. Called on every render. */
   enabled?(ctx: EditorCommandContext): boolean;
+  /** `"wide"`: the view takes most of the window (the preview and timeline
+   *  keep a narrower column) — for a view that is a workspace of its own.
+   *  Default: the left pane, like the inspector. */
+  readonly layout?: "side" | "wide";
   /** A React function component taking `EditorViewProps`. Typed without
    *  React so core stays free of it: any `(props) => JSX.Element` fits. The
    *  extension's `./editor` entry is the one place it may depend on React
@@ -222,6 +226,68 @@ export interface EditorPropertyEditor {
   readonly component: (props: EditorPropertyProps) => unknown;
 }
 
+/** A point in px. */
+export interface GizmoPoint {
+  x: number;
+  y: number;
+}
+
+/** What the editor hands a viewport gizmo component. */
+export interface EditorGizmoProps {
+  readonly seam: Seam;
+  /** The one selected node, and its path key. */
+  readonly node: Child;
+  readonly target: string;
+  /** The node's loaded data file (`NodeTypeDef.data`), when it has one. */
+  readonly data: unknown;
+  /** The playhead in the node's own time. */
+  readonly time: { readonly t: number; readonly duration: number };
+  /** The node's inner canvas as it shows in the viewport right now. */
+  readonly canvas: {
+    readonly width: number;
+    readonly height: number;
+    /** Its four corners (clockwise from top-left) in the overlay's own px —
+     *  the gizmo renders inside a box laid exactly over the video, so these
+     *  are `left` / `top` values (or SVG coordinates) as they are. */
+    readonly corners: readonly [GizmoPoint, GizmoPoint, GizmoPoint, GizmoPoint];
+    /** A pointer position (`clientX` / `clientY`) → inner-canvas px. */
+    toInner(clientX: number, clientY: number): GizmoPoint;
+  };
+  /** The node's fields, with the editor's keyframe rule applied: a keyframed
+   *  field is edited ONE KEYFRAME AT A TIME — only while the playhead sits on
+   *  one of its keyframes, and the edit rewrites that keyframe's value. */
+  readonly fields: {
+    /** The field's value at the playhead: the authored value, or for a
+     *  keyframed number / vector the sampled one. Undefined when unauthored. */
+    get(key: string): unknown;
+    /** False for a keyframed field while the playhead is off its keyframes. */
+    editable(key: string): boolean;
+    /** Write values (key → plain value). Fields that are not editable right
+     *  now are skipped. One undo step; with `coalesce` it replaces the
+     *  current history entry (the later ticks of a drag). */
+    set(values: Readonly<Record<string, unknown>>, opts?: { coalesce?: boolean }): void;
+  };
+}
+
+/**
+ * A tool an extension adds to the preview viewport for ITS node type —
+ * direct manipulation of what the node shows (pan / zoom a canvas, move a
+ * camera). The viewport gets a toggle for it while exactly one node of
+ * `nodeType` is selected; while on, the component is drawn over the video IN
+ * PLACE OF the editor's own transform gizmo. The overlay ignores the pointer
+ * except where the component opts in (`pointerEvents: "auto"`).
+ */
+export interface EditorGizmo {
+  readonly id: string;
+  /** Tooltip of the toggle. */
+  readonly label: string;
+  /** One or two characters shown on the toggle. */
+  readonly glyph?: string;
+  readonly nodeType: string;
+  /** A React function component taking `EditorGizmoProps`. */
+  readonly component: (props: EditorGizmoProps) => unknown;
+}
+
 /** What an extension adds to the editor. */
 export interface EditorExtension {
   /** The extension's name (matches its `SeamExtension.name`). */
@@ -229,4 +295,5 @@ export interface EditorExtension {
   readonly commands?: readonly EditorCommand[];
   readonly views?: readonly EditorView[];
   readonly properties?: readonly EditorPropertyEditor[];
+  readonly gizmos?: readonly EditorGizmo[];
 }

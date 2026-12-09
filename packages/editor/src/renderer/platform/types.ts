@@ -37,6 +37,18 @@ export interface Platform {
   setSeam(seam: Seam): void;
 
   /**
+   * The local control endpoint a coding agent reaches through the CLI
+   * (`seam editor …`, see docs/agents.md) — desktop only. `onRequest`
+   * registers the one handler that answers its calls (a throw becomes the
+   * call's error); returns the unsubscribe. `readProject` reads a `.seam`
+   * by path, for the "open this file" call.
+   */
+  agent?: {
+    onRequest(handler: (method: string, params: unknown) => unknown | Promise<unknown>): () => void;
+    readProject(filePath: string): Promise<string>;
+  };
+
+  /**
    * Project extensions — desktop only (it needs the disk and a bundler).
    * Absent on a platform that cannot load them.
    */
